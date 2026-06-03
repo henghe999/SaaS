@@ -1,0 +1,50 @@
+package com.cloudpos.merchant.service.impl;
+
+import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
+import com.cloudpos.common.exception.BusinessException;
+import com.cloudpos.merchant.dto.PromotionSaveRequest;
+import com.cloudpos.merchant.entity.PromotionEntity;
+import com.cloudpos.merchant.mapper.PromotionMapper;
+import com.cloudpos.merchant.service.PromotionService;
+import java.util.List;
+import org.springframework.stereotype.Service;
+
+@Service
+public class PromotionServiceImpl extends ServiceImpl<PromotionMapper, PromotionEntity> implements PromotionService {
+
+    @Override
+    public PromotionEntity create(PromotionSaveRequest request) {
+        PromotionEntity entity = new PromotionEntity();
+        copy(request, entity);
+        save(entity);
+        return entity;
+    }
+
+    @Override
+    public PromotionEntity update(Long id, PromotionSaveRequest request) {
+        PromotionEntity entity = getById(id);
+        if (entity == null) {
+            throw new BusinessException("promotion not found");
+        }
+        copy(request, entity);
+        updateById(entity);
+        return entity;
+    }
+
+    @Override
+    public List<PromotionEntity> listAll(Integer status) {
+        return lambdaQuery()
+            .eq(status != null, PromotionEntity::getStatus, status)
+            .orderByDesc(PromotionEntity::getCreateTime)
+            .list();
+    }
+
+    private void copy(PromotionSaveRequest request, PromotionEntity entity) {
+        entity.setPromotionName(request.getPromotionName());
+        entity.setPromotionType(request.getPromotionType());
+        entity.setDiscountValue(request.getDiscountValue());
+        entity.setStartTime(request.getStartTime());
+        entity.setEndTime(request.getEndTime());
+        entity.setStatus(request.getStatus());
+    }
+}
