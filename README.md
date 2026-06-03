@@ -1,5 +1,5 @@
 # CloudPOS
-
+（开发版本请勿下载）
 CloudPOS 是基于 Spring Boot + MyBatis-Plus + Spring Security + JWT 的多租户 SaaS 收银系统基础工程。
 
 当前已完成的首批内容：
