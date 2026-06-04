@@ -1,16 +1,16 @@
 package com.cloudpos.merchant.service;
 
-import com.cloudpos.framework.entity.UserEntity;
 import com.cloudpos.merchant.dto.EmployeeSaveRequest;
+import com.cloudpos.merchant.vo.EmployeeListItemResponse;
 import java.util.List;
 
 public interface EmployeeService {
 
-    UserEntity create(EmployeeSaveRequest request);
+    EmployeeListItemResponse create(EmployeeSaveRequest request);
 
-    UserEntity update(Long id, EmployeeSaveRequest request);
+    EmployeeListItemResponse update(Long id, EmployeeSaveRequest request);
 
-    UserEntity detail(Long id);
+    EmployeeListItemResponse detail(Long id);
 
-    List<UserEntity> list(String keyword, Integer status);
+    List<EmployeeListItemResponse> list(String keyword, Integer status);
 }

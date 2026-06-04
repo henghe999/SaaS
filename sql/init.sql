@@ -10,6 +10,9 @@ CREATE TABLE IF NOT EXISTS t_tenant (
     logo_url VARCHAR(500) DEFAULT NULL,
     status TINYINT NOT NULL DEFAULT 1,
     expire_time DATETIME NOT NULL,
+    audit_remark VARCHAR(255) DEFAULT NULL,
+    audit_time DATETIME DEFAULT NULL,
+    auditor_id BIGINT DEFAULT NULL,
     create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     update_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 );
@@ -17,8 +20,12 @@ CREATE TABLE IF NOT EXISTS t_tenant (
 CREATE TABLE IF NOT EXISTS t_tenant_subscription (
     id BIGINT PRIMARY KEY AUTO_INCREMENT,
     tenant_id BIGINT NOT NULL,
+    package_definition_id BIGINT DEFAULT NULL,
     package_name VARCHAR(50) NOT NULL,
     package_code VARCHAR(50) NOT NULL,
+    subscription_price DECIMAL(10, 2) NOT NULL DEFAULT 0,
+    feature_codes VARCHAR(1000) DEFAULT NULL,
+    feature_summary VARCHAR(500) DEFAULT NULL,
     status TINYINT NOT NULL DEFAULT 1,
     expire_time DATETIME NOT NULL,
     create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -68,6 +75,33 @@ CREATE TABLE IF NOT EXISTS t_role_permission (
     PRIMARY KEY (role_id, permission_id)
 );
 
+CREATE TABLE IF NOT EXISTS t_package_definition (
+    id BIGINT PRIMARY KEY AUTO_INCREMENT,
+    package_name VARCHAR(50) NOT NULL,
+    package_code VARCHAR(50) NOT NULL,
+    package_price DECIMAL(10, 2) NOT NULL DEFAULT 0,
+    feature_codes VARCHAR(1000) DEFAULT NULL,
+    feature_summary VARCHAR(1000) DEFAULT NULL,
+    sort_order INT NOT NULL DEFAULT 0,
+    status TINYINT NOT NULL DEFAULT 1,
+    create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    update_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY uk_package_definition_code (package_code)
+);
+
+CREATE TABLE IF NOT EXISTS t_system_config (
+    id BIGINT PRIMARY KEY AUTO_INCREMENT,
+    config_group VARCHAR(50) NOT NULL,
+    config_key VARCHAR(100) NOT NULL,
+    config_name VARCHAR(100) NOT NULL,
+    config_value VARCHAR(2000) DEFAULT NULL,
+    status TINYINT NOT NULL DEFAULT 1,
+    remark VARCHAR(255) DEFAULT NULL,
+    create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    update_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY uk_system_config_key (config_key)
+);
+
 CREATE TABLE IF NOT EXISTS t_category (
     id BIGINT PRIMARY KEY AUTO_INCREMENT,
     tenant_id BIGINT NOT NULL,
@@ -92,6 +126,32 @@ CREATE TABLE IF NOT EXISTS t_product (
     create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     update_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     UNIQUE KEY uk_product_tenant_barcode (tenant_id, barcode)
+);
+
+CREATE TABLE IF NOT EXISTS t_product_sku (
+    id BIGINT PRIMARY KEY AUTO_INCREMENT,
+    tenant_id BIGINT NOT NULL,
+    product_id BIGINT NOT NULL,
+    sku_code VARCHAR(50) NOT NULL,
+    sku_name VARCHAR(100) NOT NULL,
+    price DECIMAL(10, 2) NOT NULL,
+    stock INT NOT NULL DEFAULT 0,
+    status TINYINT NOT NULL DEFAULT 1,
+    create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    update_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY uk_product_sku_code (tenant_id, sku_code)
+);
+
+CREATE TABLE IF NOT EXISTS t_store_setting (
+    id BIGINT PRIMARY KEY AUTO_INCREMENT,
+    tenant_id BIGINT NOT NULL,
+    store_name VARCHAR(100) NOT NULL,
+    receipt_template VARCHAR(2000) DEFAULT NULL,
+    payment_config VARCHAR(1000) DEFAULT NULL,
+    store_notice VARCHAR(500) DEFAULT NULL,
+    create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    update_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY uk_store_setting_tenant (tenant_id)
 );
 
 CREATE TABLE IF NOT EXISTS t_member (
@@ -182,6 +242,26 @@ CREATE TABLE IF NOT EXISTS t_refund (
     update_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 );
 
+CREATE TABLE IF NOT EXISTS t_shift_handover (
+    id BIGINT PRIMARY KEY AUTO_INCREMENT,
+    tenant_id BIGINT NOT NULL,
+    cashier_id BIGINT NOT NULL,
+    shift_no VARCHAR(32) NOT NULL,
+    started_at DATETIME NOT NULL,
+    ended_at DATETIME DEFAULT NULL,
+    order_count INT NOT NULL DEFAULT 0,
+    total_amount DECIMAL(10, 2) NOT NULL DEFAULT 0,
+    cash_amount DECIMAL(10, 2) NOT NULL DEFAULT 0,
+    wechat_amount DECIMAL(10, 2) NOT NULL DEFAULT 0,
+    alipay_amount DECIMAL(10, 2) NOT NULL DEFAULT 0,
+    member_balance_amount DECIMAL(10, 2) NOT NULL DEFAULT 0,
+    status TINYINT NOT NULL DEFAULT 0,
+    remark VARCHAR(255) DEFAULT NULL,
+    create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    update_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY uk_shift_handover_shift_no (tenant_id, shift_no)
+);
+
 CREATE TABLE IF NOT EXISTS t_coupon_template (
     id BIGINT PRIMARY KEY AUTO_INCREMENT,
     tenant_id BIGINT NOT NULL,
@@ -220,6 +300,20 @@ CREATE TABLE IF NOT EXISTS t_promotion (
     start_time DATETIME NOT NULL,
     end_time DATETIME NOT NULL,
     status TINYINT NOT NULL DEFAULT 1,
+    member_only TINYINT NOT NULL DEFAULT 0,
     create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     update_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS t_daily_report (
+    id BIGINT PRIMARY KEY AUTO_INCREMENT,
+    tenant_id BIGINT NOT NULL,
+    report_date DATE NOT NULL,
+    order_count INT NOT NULL DEFAULT 0,
+    sales_amount DECIMAL(10, 2) NOT NULL DEFAULT 0,
+    discount_amount DECIMAL(10, 2) NOT NULL DEFAULT 0,
+    member_order_count INT NOT NULL DEFAULT 0,
+    create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    update_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY uk_daily_report_date (tenant_id, report_date)
 );

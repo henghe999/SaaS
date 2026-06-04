@@ -40,11 +40,16 @@ public class PromotionServiceImpl extends ServiceImpl<PromotionMapper, Promotion
     }
 
     private void copy(PromotionSaveRequest request, PromotionEntity entity) {
+        Integer memberOnly = request.getMemberOnly() == null ? 0 : request.getMemberOnly();
+        if (memberOnly != 0 && memberOnly != 1) {
+            throw new BusinessException("memberOnly must be 0 or 1");
+        }
         entity.setPromotionName(request.getPromotionName());
         entity.setPromotionType(request.getPromotionType());
         entity.setDiscountValue(request.getDiscountValue());
         entity.setStartTime(request.getStartTime());
         entity.setEndTime(request.getEndTime());
         entity.setStatus(request.getStatus());
+        entity.setMemberOnly(memberOnly);
     }
 }

@@ -18,4 +18,7 @@ public class TenantEntity extends BaseEntity {
     private String logoUrl;
     private Integer status;
     private LocalDateTime expireTime;
+    private String auditRemark;
+    private LocalDateTime auditTime;
+    private Long auditorId;
 }

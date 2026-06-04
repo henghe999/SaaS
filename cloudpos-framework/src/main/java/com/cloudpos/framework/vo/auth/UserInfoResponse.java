@@ -12,5 +12,9 @@ public class UserInfoResponse {
     private Long tenantId;
     private String username;
     private String nickname;
+    private String roleCode;
+    private String packageName;
+    private String packageCode;
     private List<String> authorities;
+    private List<String> featureCodes;
 }

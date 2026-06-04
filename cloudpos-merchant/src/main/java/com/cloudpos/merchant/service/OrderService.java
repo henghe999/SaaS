@@ -5,15 +5,21 @@ import com.cloudpos.merchant.dto.OrderCreateRequest;
 import com.cloudpos.merchant.dto.OrderRefundRequest;
 import com.cloudpos.merchant.entity.OrderEntity;
 import com.cloudpos.merchant.vo.OrderDetailResponse;
+import com.cloudpos.merchant.vo.OrderExportRow;
+import com.cloudpos.merchant.vo.OrderPreviewResponse;
 import java.util.List;
 
 public interface OrderService extends IService<OrderEntity> {
 
     OrderDetailResponse create(OrderCreateRequest request);
 
+    OrderPreviewResponse preview(OrderCreateRequest request);
+
     OrderDetailResponse detail(Long id);
 
     List<OrderEntity> list(String orderNo, Integer status);
+
+    List<OrderExportRow> export(String orderNo, Integer status);
 
     void refund(Long id, OrderRefundRequest request);
 }

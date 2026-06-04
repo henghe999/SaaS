@@ -14,16 +14,18 @@ public class LoginUser implements UserDetails {
     private final String username;
     private final String password;
     private final String nickname;
+    private final String roleCode;
     private final Integer status;
     private final List<String> authorities;
 
     public LoginUser(Long userId, Long tenantId, String username, String password,
-                     String nickname, Integer status, List<String> authorities) {
+                     String nickname, String roleCode, Integer status, List<String> authorities) {
         this.userId = userId;
         this.tenantId = tenantId;
         this.username = username;
         this.password = password;
         this.nickname = nickname;
+        this.roleCode = roleCode;
         this.status = status;
         this.authorities = authorities;
     }
@@ -38,6 +40,10 @@ public class LoginUser implements UserDetails {
 
     public String getNickname() {
         return nickname;
+    }
+
+    public String getRoleCode() {
+        return roleCode;
     }
 
     public List<String> getAuthorityCodes() {

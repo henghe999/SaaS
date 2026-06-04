@@ -25,4 +25,6 @@ public class TenantSaveRequest {
 
     @NotNull(message = "expireTime cannot be null")
     private LocalDateTime expireTime;
+
+    private String auditRemark;
 }

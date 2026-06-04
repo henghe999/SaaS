@@ -12,19 +12,19 @@
     <section class="card">
       <div class="card__header">
         <h2>控制台登录</h2>
-        <p>优先尝试真实接口，接口不可用时自动回退到本地演示登录。</p>
+        <p>登录会直接请求真实后端，分别进入平台管理、商户管理或 POS 收银工作台。</p>
       </div>
       <el-form :model="form" label-position="top" @submit.prevent>
-        <el-form-item label="角色">
-          <el-segmented v-model="form.role" :options="roleOptions" block />
+        <el-form-item label="入口">
+          <el-segmented v-model="form.entry" :options="entryOptions" block />
         </el-form-item>
         <el-form-item label="用户名">
-          <el-input v-model="form.username" placeholder="platform_admin / merchant_admin" />
+          <el-input v-model="form.username" placeholder="platform_admin / merchant_admin / cashier_01" />
         </el-form-item>
         <el-form-item label="密码">
           <el-input v-model="form.password" show-password />
         </el-form-item>
-        <el-form-item v-if="form.role === 'merchant'" label="租户 ID">
+        <el-form-item v-if="requiresTenantId" label="租户 ID">
           <el-input-number v-model="form.tenantId" :min="1" :max="99999" />
         </el-form-item>
         <el-button type="primary" size="large" :loading="submitting" @click="handleLogin">进入控制台</el-button>
@@ -34,35 +34,64 @@
 </template>
 
 <script setup lang="ts">
-import { reactive, ref } from "vue";
+import axios from "axios";
+import { computed, reactive, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import { ElMessage } from "element-plus";
 import { login } from "../api/cloudpos";
-import { useAuthStore } from "../stores/auth";
+import { resolveHomePath, useAuthStore } from "../stores/auth";
 
 const router = useRouter();
 const auth = useAuthStore();
 const submitting = ref(false);
 
 const form = reactive({
-  role: "merchant" as "merchant" | "platform",
+  entry: "merchant" as "merchant" | "platform" | "pos",
   username: "merchant_admin",
   password: "Admin@123456",
   tenantId: 1
 });
 
-const roleOptions = [
+const entryOptions = [
   { label: "商户端", value: "merchant" },
+  { label: "收银台", value: "pos" },
   { label: "平台端", value: "platform" }
 ];
+
+const requiresTenantId = computed(() => form.entry === "merchant" || form.entry === "pos");
+
+watch(
+  () => form.entry,
+  (entry) => {
+    if (entry === "platform") {
+      form.username = "platform_admin";
+      form.password = "Admin@123456";
+      return;
+    }
+    if (entry === "pos") {
+      form.username = "cashier_01";
+      form.password = "Admin@123456";
+      if (!form.tenantId || form.tenantId < 1) {
+        form.tenantId = 1;
+      }
+      return;
+    }
+    form.username = "merchant_admin";
+    form.password = "Admin@123456";
+    if (!form.tenantId || form.tenantId < 1) {
+      form.tenantId = 1;
+    }
+  }
+);
 
 async function handleLogin() {
   submitting.value = true;
   try {
     const result = await login({
+      entry: form.entry,
       username: form.username,
       password: form.password,
-      tenantId: form.role === "merchant" ? form.tenantId : 0
+      tenantId: requiresTenantId.value ? form.tenantId : 0
     });
     auth.setAuth({
       token: result.accessToken,
@@ -70,22 +99,21 @@ async function handleLogin() {
       username: result.username,
       nickname: result.nickname,
       tenantId: result.tenantId ?? form.tenantId,
-      role: form.role
+      roleCode: result.roleCode,
+      packageName: result.packageName ?? "",
+      packageCode: result.packageCode ?? "",
+      featureCodes: result.featureCodes ?? []
     });
+    router.push(resolveHomePath(result.roleCode, result.featureCodes ?? []));
   } catch (error) {
-    auth.setAuth({
-      token: `mock-token-${Date.now()}`,
-      refreshToken: "mock-refresh-token",
-      username: form.username,
-      nickname: form.role === "platform" ? "平台管理员" : "商户管理员",
-      tenantId: form.tenantId,
-      role: form.role
-    });
-    ElMessage.warning("真实接口未连通，已回退到本地演示登录。");
+    auth.logout();
+    const message = axios.isAxiosError(error)
+      ? error.response?.data?.message ?? error.message
+      : "登录失败，请确认后端服务、数据库配置和账号权限。";
+    ElMessage.error(String(message));
   } finally {
     submitting.value = false;
   }
-  router.push(form.role === "platform" ? "/platform/dashboard" : "/merchant/dashboard");
 }
 </script>
 
@@ -94,6 +122,9 @@ async function handleLogin() {
   min-height: 100vh;
   display: grid;
   grid-template-columns: 1.1fr 0.9fr;
+  background:
+    radial-gradient(circle at top left, rgba(242, 189, 69, 0.18), transparent 32%),
+    linear-gradient(135deg, #f5f1e8 0%, #d7e6df 48%, #edf4f8 100%);
 }
 
 .hero {
@@ -131,7 +162,7 @@ async function handleLogin() {
   margin: 40px;
   padding: 34px;
   border-radius: 28px;
-  background: var(--panel);
+  background: rgba(255, 255, 255, 0.84);
   box-shadow: var(--shadow-soft);
   backdrop-filter: blur(20px);
   align-self: center;

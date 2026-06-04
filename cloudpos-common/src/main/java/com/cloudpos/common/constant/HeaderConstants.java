@@ -1,5 +1,8 @@
 package com.cloudpos.common.constant;
 
+/**
+ * HTTP header constants used across the CloudPOS services.
+ */
 public final class HeaderConstants {
 
     public static final String AUTHORIZATION = "Authorization";

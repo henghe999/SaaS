@@ -26,4 +26,6 @@ public class PromotionSaveRequest {
 
     @NotNull(message = "status cannot be null")
     private Integer status;
+
+    private Integer memberOnly;
 }

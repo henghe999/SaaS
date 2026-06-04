@@ -1,51 +1,154 @@
 import { defineStore } from "pinia";
+import { PACKAGE_FEATURES, splitFeatureCodes, type PackageFeatureCode } from "../constants/packageFeatures";
 
-type UserRole = "merchant" | "platform";
+export type AppRoleCode = "" | "platform_admin" | "merchant_admin" | "cashier";
 
 interface AuthState {
   token: string;
   refreshToken: string;
   username: string;
   nickname: string;
-  role: UserRole;
+  roleCode: AppRoleCode;
   tenantId: number;
+  packageName: string;
+  packageCode: string;
+  featureCodes: PackageFeatureCode[];
 }
 
 const STORAGE_KEY = "cloudpos-auth";
+const VALID_ROLE_CODES: AppRoleCode[] = ["", "platform_admin", "merchant_admin", "cashier"];
+
+function createEmptyState(): AuthState {
+  return {
+    token: "",
+    refreshToken: "",
+    username: "",
+    nickname: "",
+    roleCode: "",
+    tenantId: 1,
+    packageName: "",
+    packageCode: "",
+    featureCodes: []
+  };
+}
+
+export function resolveHomePath(roleCode: AppRoleCode, featureCodes: PackageFeatureCode[] = []) {
+  switch (roleCode) {
+    case "platform_admin":
+      return "/platform/dashboard";
+    case "cashier":
+      return featureCodes.includes(PACKAGE_FEATURES.posCheckout)
+        ? "/pos/checkout"
+        : "/pos/shift";
+    case "merchant_admin":
+      if (featureCodes.includes(PACKAGE_FEATURES.merchantDashboard)) {
+        return "/merchant/dashboard";
+      }
+      if (featureCodes.includes(PACKAGE_FEATURES.productManagement)) {
+        return "/merchant/products";
+      }
+      if (featureCodes.includes(PACKAGE_FEATURES.memberManagement)) {
+        return "/merchant/members";
+      }
+      if (featureCodes.includes(PACKAGE_FEATURES.employeeManagement)) {
+        return "/merchant/employees";
+      }
+      if (featureCodes.includes(PACKAGE_FEATURES.orderManagement)) {
+        return "/merchant/orders";
+      }
+      if (featureCodes.includes(PACKAGE_FEATURES.marketingManagement)) {
+        return "/merchant/marketing";
+      }
+      if (featureCodes.includes(PACKAGE_FEATURES.reportView)) {
+        return "/merchant/reports";
+      }
+      return "/merchant/settings";
+    default:
+      return "/login";
+  }
+}
+
+function persistState(state: AuthState) {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  } catch {
+    // Ignore storage write failures so the app can keep running in restricted browsers.
+  }
+}
+
+function normalizeState(payload: unknown): AuthState {
+  if (!payload || typeof payload !== "object") {
+    return createEmptyState();
+  }
+
+  const candidate = payload as Partial<AuthState>;
+  const roleCode = VALID_ROLE_CODES.includes(candidate.roleCode ?? "")
+    ? (candidate.roleCode ?? "")
+    : "";
+  const tenantId = Number.isFinite(candidate.tenantId) && Number(candidate.tenantId) > 0
+    ? Number(candidate.tenantId)
+    : 1;
+  const token = typeof candidate.token === "string" ? candidate.token : "";
+  const refreshToken = typeof candidate.refreshToken === "string" ? candidate.refreshToken : "";
+  const username = typeof candidate.username === "string" ? candidate.username : "";
+  const nickname = typeof candidate.nickname === "string" ? candidate.nickname : "";
+  const packageName = typeof candidate.packageName === "string" ? candidate.packageName : "";
+  const packageCode = typeof candidate.packageCode === "string" ? candidate.packageCode : "";
+  const featureCodes = splitFeatureCodes(candidate.featureCodes);
+
+  if (token && !roleCode) {
+    return createEmptyState();
+  }
+
+  return {
+    token,
+    refreshToken,
+    username,
+    nickname,
+    roleCode,
+    tenantId,
+    packageName,
+    packageCode,
+    featureCodes
+  };
+}
 
 function loadState(): AuthState {
-  const raw = localStorage.getItem(STORAGE_KEY);
-  if (!raw) {
-    return {
-      token: "",
-      refreshToken: "",
-      username: "",
-      nickname: "",
-      role: "merchant",
-      tenantId: 1
-    };
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) {
+      return createEmptyState();
+    }
+    const normalized = normalizeState(JSON.parse(raw));
+    persistState(normalized);
+    return normalized;
+  } catch {
+    persistState(createEmptyState());
+    return createEmptyState();
   }
-  return JSON.parse(raw) as AuthState;
 }
 
 export const useAuthStore = defineStore("auth", {
   state: (): AuthState => loadState(),
   getters: {
-    isLoggedIn: (state) => Boolean(state.token)
+    isLoggedIn: (state) => Boolean(state.token && state.roleCode),
+    isPlatform: (state) => state.roleCode === "platform_admin",
+    isMerchantAdmin: (state) => state.roleCode === "merchant_admin",
+    isCashier: (state) => state.roleCode === "cashier",
+    hasFeature: (state) => (featureCode: string) => state.featureCodes.includes(featureCode as PackageFeatureCode),
+    hasAnyFeature: (state) => (featureCodes?: string[]) =>
+      !featureCodes?.length || featureCodes.some((item) => state.featureCodes.includes(item as PackageFeatureCode)),
+    hasAllFeatures: (state) => (featureCodes?: string[]) =>
+      !featureCodes?.length || featureCodes.every((item) => state.featureCodes.includes(item as PackageFeatureCode))
   },
   actions: {
     setAuth(payload: Partial<AuthState>) {
-      Object.assign(this, payload);
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(this.$state));
+      Object.assign(this, normalizeState({ ...this.$state, ...payload }));
+      persistState(this.$state);
     },
     logout() {
-      this.token = "";
-      this.refreshToken = "";
-      this.username = "";
-      this.nickname = "";
-      this.role = "merchant";
-      this.tenantId = 1;
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(this.$state));
+      Object.assign(this, createEmptyState());
+      persistState(this.$state);
     }
   }
 });

@@ -18,4 +18,5 @@ public class PromotionEntity extends TenantScopedEntity {
     private LocalDateTime startTime;
     private LocalDateTime endTime;
     private Integer status;
+    private Integer memberOnly;
 }

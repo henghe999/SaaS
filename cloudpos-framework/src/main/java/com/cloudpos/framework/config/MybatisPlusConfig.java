@@ -20,6 +20,8 @@ public class MybatisPlusConfig {
         "t_platform_admin",
         "t_tenant",
         "t_tenant_subscription",
+        "t_package_definition",
+        "t_system_config",
         "t_user",
         "t_role",
         "t_permission",

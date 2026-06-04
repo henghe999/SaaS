@@ -12,8 +12,12 @@ import lombok.EqualsAndHashCode;
 public class TenantSubscriptionEntity extends BaseEntity {
 
     private Long tenantId;
+    private Long packageDefinitionId;
     private String packageName;
     private String packageCode;
+    private java.math.BigDecimal subscriptionPrice;
+    private String featureCodes;
+    private String featureSummary;
     private Integer status;
     private LocalDateTime expireTime;
 }

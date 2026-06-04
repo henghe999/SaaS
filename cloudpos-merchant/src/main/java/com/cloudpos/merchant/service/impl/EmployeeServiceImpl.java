@@ -4,27 +4,44 @@ import cn.hutool.core.util.StrUtil;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.cloudpos.common.exception.BusinessException;
 import com.cloudpos.framework.context.TenantContextHolder;
+import com.cloudpos.framework.entity.RoleEntity;
 import com.cloudpos.framework.entity.UserEntity;
+import com.cloudpos.framework.mapper.RoleMapper;
 import com.cloudpos.framework.mapper.UserMapper;
+import com.cloudpos.framework.mapper.UserRoleMapper;
 import com.cloudpos.merchant.dto.EmployeeSaveRequest;
 import com.cloudpos.merchant.service.EmployeeService;
+import com.cloudpos.merchant.vo.EmployeeListItemResponse;
 import java.util.List;
+import java.util.stream.Collectors;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class EmployeeServiceImpl implements EmployeeService {
 
+    private static final String CASHIER_ROLE_CODE = "cashier";
+    private static final String CASHIER_ROLE_NAME = "收银员";
+
     private final UserMapper userMapper;
+    private final RoleMapper roleMapper;
+    private final UserRoleMapper userRoleMapper;
     private final PasswordEncoder passwordEncoder;
 
-    public EmployeeServiceImpl(UserMapper userMapper, PasswordEncoder passwordEncoder) {
+    public EmployeeServiceImpl(UserMapper userMapper,
+                               RoleMapper roleMapper,
+                               UserRoleMapper userRoleMapper,
+                               PasswordEncoder passwordEncoder) {
         this.userMapper = userMapper;
+        this.roleMapper = roleMapper;
+        this.userRoleMapper = userRoleMapper;
         this.passwordEncoder = passwordEncoder;
     }
 
     @Override
-    public UserEntity create(EmployeeSaveRequest request) {
+    @Transactional(rollbackFor = Exception.class)
+    public EmployeeListItemResponse create(EmployeeSaveRequest request) {
         Long tenantId = currentTenantId();
         validateUsernameUnique(request.getUsername(), tenantId, null);
         UserEntity user = new UserEntity();
@@ -35,12 +52,14 @@ public class EmployeeServiceImpl implements EmployeeService {
         user.setPassword(passwordEncoder.encode(StrUtil.blankToDefault(request.getPassword(), "Admin@123456")));
         user.setStatus(request.getStatus());
         userMapper.insert(user);
-        return user;
+        bindCashierRole(user.getId(), tenantId);
+        return toResponse(user);
     }
 
     @Override
-    public UserEntity update(Long id, EmployeeSaveRequest request) {
-        UserEntity user = detail(id);
+    @Transactional(rollbackFor = Exception.class)
+    public EmployeeListItemResponse update(Long id, EmployeeSaveRequest request) {
+        UserEntity user = loadCashierUser(id);
         validateUsernameUnique(request.getUsername(), currentTenantId(), id);
         user.setUsername(request.getUsername());
         user.setNickname(request.getNickname());
@@ -50,21 +69,25 @@ public class EmployeeServiceImpl implements EmployeeService {
         }
         user.setStatus(request.getStatus());
         userMapper.updateById(user);
-        return user;
+        bindCashierRole(user.getId(), currentTenantId());
+        return toResponse(user);
     }
 
     @Override
-    public UserEntity detail(Long id) {
-        UserEntity user = userMapper.selectById(id);
-        if (user == null || !currentTenantId().equals(user.getTenantId())) {
-            throw new BusinessException("employee not found");
+    public EmployeeListItemResponse detail(Long id) {
+        return toResponse(loadCashierUser(id));
+    }
+
+    @Override
+    public List<EmployeeListItemResponse> list(String keyword, Integer status) {
+        Long tenantId = currentTenantId();
+        List<Long> cashierIds = userRoleMapper.listUserIdsByTenantAndRoleCode(tenantId, CASHIER_ROLE_CODE);
+        if (cashierIds.isEmpty()) {
+            return List.of();
         }
-        return user;
-    }
-
-    @Override
-    public List<UserEntity> list(String keyword, Integer status) {
-        LambdaQueryWrapper<UserEntity> wrapper = new LambdaQueryWrapper<>();
+        LambdaQueryWrapper<UserEntity> wrapper = new LambdaQueryWrapper<UserEntity>()
+            .eq(UserEntity::getTenantId, tenantId)
+            .in(UserEntity::getId, cashierIds);
         if (StrUtil.isNotBlank(keyword)) {
             wrapper.and(query -> query.like(UserEntity::getUsername, keyword)
                 .or()
@@ -74,7 +97,7 @@ public class EmployeeServiceImpl implements EmployeeService {
         }
         wrapper.eq(status != null, UserEntity::getStatus, status)
             .orderByDesc(UserEntity::getCreateTime);
-        return userMapper.selectList(wrapper);
+        return userMapper.selectList(wrapper).stream().map(this::toResponse).collect(Collectors.toList());
     }
 
     private void validateUsernameUnique(String username, Long tenantId, Long excludeId) {
@@ -93,5 +116,40 @@ public class EmployeeServiceImpl implements EmployeeService {
             throw new BusinessException("missing tenant context");
         }
         return tenantId;
+    }
+
+    private UserEntity loadCashierUser(Long id) {
+        UserEntity user = userMapper.selectById(id);
+        if (user == null || !currentTenantId().equals(user.getTenantId())) {
+            throw new BusinessException("employee not found");
+        }
+        String roleCode = userRoleMapper.getPrimaryRoleCodeByUserId(id);
+        if (!CASHIER_ROLE_CODE.equals(roleCode)) {
+            throw new BusinessException("employee not found");
+        }
+        return user;
+    }
+
+    private void bindCashierRole(Long userId, Long tenantId) {
+        RoleEntity cashierRole = roleMapper.findByTenantAndRoleCode(tenantId, CASHIER_ROLE_CODE);
+        if (cashierRole == null) {
+            throw new BusinessException("cashier role not configured");
+        }
+        userRoleMapper.deleteByUserId(userId);
+        userRoleMapper.insert(userId, cashierRole.getId());
+    }
+
+    private EmployeeListItemResponse toResponse(UserEntity user) {
+        return EmployeeListItemResponse.builder()
+            .id(user.getId())
+            .tenantId(user.getTenantId())
+            .username(user.getUsername())
+            .nickname(user.getNickname())
+            .phone(user.getPhone())
+            .status(user.getStatus())
+            .roleCode(CASHIER_ROLE_CODE)
+            .roleName(CASHIER_ROLE_NAME)
+            .createTime(user.getCreateTime())
+            .build();
     }
 }

@@ -1,147 +1,190 @@
 # CloudPOS
 （开发版本请勿下载）
-CloudPOS 是基于 Spring Boot + MyBatis-Plus + Spring Security + JWT 的多租户 SaaS 收银系统基础工程。
+CloudPOS 是基于 Spring Boot + MyBatis-Plus + Spring Security + JWT + Vue 3 的多租户 SaaS 收银系统。当前仓库已经落地平台端、商户管理端、POS 收银台三条业务线，并完成了基础账号、权限、租户隔离、真实后端联调和前端控制台拆分。
 
-当前已完成的首批内容：
+## 当前能力
 
-- 多模块 Maven 工程
-- 通用响应与全局异常处理
-- 基于 `X-Tenant-Id` 的租户上下文与 MyBatis-Plus 租户拦截
-- 支持前端联调的跨域配置
-- 认证接口：登录、刷新 Token、退出、当前用户信息
-- 平台端租户管理基础接口
-- 商户端商品分类与商品管理基础接口
-- MySQL 初始化脚本与演示数据
-- Knife4j 接口文档配置
+- 平台端
+  - 平台总览
+  - 租户管理与审核
+  - 套餐管理
+  - 系统配置
+  - 租户订阅
+- 商户管理端
+  - 商户总览
+  - 商品分类、商品管理、导入模板、商品导入
+  - 员工管理
+  - 会员管理、会员充值
+  - 订单查询、订单导出、退款
+  - 优惠券模板、发券、会员优惠券
+  - 促销活动
+  - 经营报表
+  - 店铺设置
+- POS 收银台
+  - 收银登录
+  - 订单预览与创建
+  - 会员识别、优惠券识别
+  - 交班结算
 
 ## 模块说明
 
-- `cloudpos-common`: 常量、异常、统一返回
-- `cloudpos-framework`: 安全认证、多租户、公共配置、认证接口
-- `cloudpos-platform`: 平台管理端启动模块与租户管理
-- `cloudpos-merchant`: 商户管理端启动模块与商品中心
-- `cloudpos-web`: Vue3 + Element Plus 控制台前端
-- `sql`: 建表脚本与初始化数据
+- `cloudpos-common`：常量、统一返回、基础异常
+- `cloudpos-framework`：认证授权、JWT、安全配置、租户上下文、公共控制器
+- `cloudpos-platform`：平台端后端服务
+- `cloudpos-merchant`：商户端与 POS 后端服务
+- `cloudpos-web`：Vue 3 + Element Plus 前端控制台
+- `sql`：初始化脚本、演示数据、升级脚本
 
 ## 环境要求
-
-按规划文档建议：
 
 - JDK 17+
 - Maven 3.8+
 - MySQL 8.0+
 - Redis 6.0+
+- Node.js 18+
 
-## 初始化数据库
+## 数据库初始化
 
-依次执行：
+首次初始化：
 
 ```sql
 source sql/init.sql;
 source sql/data.sql;
 ```
 
+增量升级：
+
+```sql
+source sql/upgrade_v2.sql;
+```
+
+如果 PowerShell 导入 SQL 时出现中文乱码，建议使用：
+
+```powershell
+mysql --default-character-set=utf8mb4 -u root -p cloudpos -e "source D:/app/aicode/project/SaaS/sql/data.sql"
+```
+
 ## 默认账号
 
-- 平台管理员：`platform_admin / Admin@123456`
-- 商户管理员：`merchant_admin / Admin@123456`
+平台端：
 
-商户管理员登录时建议同时传入租户信息：
+- `platform_admin / Admin@123456`
 
-- Header: `X-Tenant-Id: 1`
-or
-- Request Body: `tenantId: 1`
+商户端：
+
+- 租户 `1`：`merchant_admin / Admin@123456`
+- 租户 `2`：`merchant_admin / Admin@123456`
+- 租户 `3`：`merchant_admin / Admin@123456`
+
+POS 收银台：
+
+- 租户 `1`：`cashier_01 / Admin@123456`
+- 租户 `2`：`cashier_02 / Admin@123456`
+- 租户 `3`：`cashier_03 / Admin@123456`
+
+说明：
+
+- 平台管理员使用 `tenantId = 0`
+- 商户管理员和收银员登录时需要带租户 ID
+- 当前商户员工账号就是收银员账号模型
 
 ## 启动方式
 
-平台端：
-
-```bash
-mvn -DskipTests install
-mvn -f cloudpos-platform/pom.xml spring-boot:run
-```
-
-商户端：
-
-```bash
-mvn -DskipTests install
-mvn -f cloudpos-merchant/pom.xml spring-boot:run
-```
-
-PowerShell 一键启动脚本：
+先安装所有后端模块：
 
 ```powershell
-.\start-merchant.ps1
-.\start-platform.ps1
+.\.tools\apache-maven-3.9.9\bin\mvn.cmd -DskipTests install
 ```
 
-## 当前接口
+启动平台端：
 
-认证：
+```powershell
+.\.tools\apache-maven-3.9.9\bin\mvn.cmd -f .\cloudpos-platform\pom.xml spring-boot:run
+```
 
-- `POST /api/auth/login`
-- `POST /api/auth/refresh`
-- `POST /api/auth/logout`
-- `GET /api/auth/info`
+启动商户端与 POS 后端：
 
-平台端：
+```powershell
+.\.tools\apache-maven-3.9.9\bin\mvn.cmd -f .\cloudpos-merchant\pom.xml spring-boot:run
+```
 
-- `POST /api/platform/tenant`
-- `PUT /api/platform/tenant/{id}`
-- `GET /api/platform/tenant/{id}`
-- `GET /api/platform/tenant/list`
-- `POST /api/platform/subscription`
-- `PUT /api/platform/subscription/{id}`
-- `GET /api/platform/subscription/{id}`
-- `GET /api/platform/subscription/list`
-- `GET /api/platform/dashboard/overview`
+启动前端：
 
-商户端：
+```powershell
+cd .\cloudpos-web
+D:\app\aicode\nodejs\npm.cmd install
+D:\app\aicode\nodejs\npm.cmd run dev
+```
 
-- `POST /api/category`
-- `PUT /api/category/{id}`
-- `DELETE /api/category/{id}`
-- `GET /api/category/list`
-- `POST /api/product`
-- `PUT /api/product/{id}`
-- `DELETE /api/product/{id}`
-- `GET /api/product/{id}`
-- `GET /api/product/list`
-- `POST /api/order`
-- `GET /api/order/{id}`
-- `GET /api/order/list`
-- `POST /api/order/{id}/refund`
-- `POST /api/member`
-- `PUT /api/member/{id}`
-- `GET /api/member/{id}`
-- `GET /api/member/list`
-- `POST /api/member/{id}/recharge`
-- `POST /api/employee`
-- `PUT /api/employee/{id}`
-- `GET /api/employee/{id}`
-- `GET /api/employee/list`
-- `POST /api/marketing/coupon-template`
-- `PUT /api/marketing/coupon-template/{id}`
-- `GET /api/marketing/coupon-template/list`
-- `POST /api/marketing/coupon-template/{id}/issue`
-- `POST /api/marketing/promotion`
-- `PUT /api/marketing/promotion/{id}`
-- `GET /api/marketing/promotion/list`
-- `GET /api/report/overview`
-- `GET /api/report/product-ranking`
-- `GET /api/report/daily-trend`
-- `GET /api/report/member-analysis`
+默认端口：
 
-前端：
+- 平台端后端：`http://localhost:8080`
+- 商户端 / POS 后端：`http://localhost:8081`
+- 前端控制台：`http://localhost:5173`
 
-- `cd cloudpos-web && npm install`
-- `npm run dev`
-- `npm run build`
+## 前端入口说明
 
-## 后续顺序
+`http://localhost:5173` 当前是统一登录入口，登录后会按角色跳转：
 
-后续将按规划文档的功能顺序继续推进：
+- `platform_admin` -> 平台端控制台
+- `merchant_admin` -> 商户管理端
+- `cashier_*` -> POS 收银台
 
-1. 测试完善与接口联调
-2. POS 收银细节增强
-3. 更完整的页面与角色能力
+如果页面空白，优先处理：
+
+1. `Ctrl + F5` 强制刷新
+2. 清除浏览器 `Local Storage` 中的 `cloudpos-auth`
+3. 使用无痕窗口重新打开
+
+## 权限与返回语义
+
+当前后端已经统一以下返回规范：
+
+- 未登录访问：HTTP `401`，返回体 `code = 401`
+- Token 无效或过期：HTTP `401`，返回体 `code = 401`
+- 已登录但无权限：HTTP `403`，返回体 `code = 403`
+- 参数校验或请求体格式错误：HTTP `400`，返回体 `code = 400`
+- 服务端未处理异常：HTTP `500`，返回体 `code = 500`
+
+认证失败样例：
+
+```json
+{
+  "code": 401,
+  "message": "invalid username or password",
+  "data": null
+}
+```
+
+无权限样例：
+
+```json
+{
+  "code": 403,
+  "message": "forbidden",
+  "data": null
+}
+```
+
+所有请求都会尽量带 `X-Request-Id`，便于前后端联调和日志追踪。
+
+## 接口清单
+
+完整接口清单见 [API_LIST.md](D:/app/aicode/project/SaaS/API_LIST.md)。
+
+## 目前已验证的关键链路
+
+- 平台管理员登录成功
+- 商户管理员登录成功
+- 收银员登录成功
+- 角色返回 `roleCode`
+- 商户端与 POS 收银台按角色分流
+- `401/403` 返回语义符合规范
+- 前端 `npm run build` 通过
+- 后端多模块 Maven 构建通过
+
+## 当前已知剩余事项
+
+- JavaDoc 和注释规范已补到新增模块、核心控制器和安全链路，但还没有做到全仓 100% 覆盖
+- README 与接口清单已同步到当前主要模块，后续新增接口仍需持续维护
+- 如果需要严格按规划文档补齐所有测试用例、接口说明页和全仓注释覆盖，还需要继续做专项收尾

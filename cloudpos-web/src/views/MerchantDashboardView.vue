@@ -10,6 +10,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, ref } from "vue";
+import { ElMessage } from "element-plus";
 import { fetchMerchantMemberAnalysis, fetchMerchantOverview } from "../api/cloudpos";
 
 const overview = ref({ orderCount: 0, salesAmount: 0, discountAmount: 0, averageOrderAmount: 0 });
@@ -20,8 +21,7 @@ onMounted(async () => {
     overview.value = await fetchMerchantOverview();
     member.value = await fetchMerchantMemberAnalysis();
   } catch {
-    overview.value = { orderCount: 38, salesAmount: 2688.5, discountAmount: 180, averageOrderAmount: 70.75 };
-    member.value = { memberCount: 156, activeMemberCount: 128, totalBalance: 8600, averagePoints: 247 };
+    ElMessage.error("商户总览加载失败，请确认商户端后端服务可用。");
   }
 });
 

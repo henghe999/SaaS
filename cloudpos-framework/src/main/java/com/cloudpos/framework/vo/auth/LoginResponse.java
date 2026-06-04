@@ -12,7 +12,11 @@ public class LoginResponse {
     private Long tenantId;
     private String username;
     private String nickname;
+    private String roleCode;
+    private String packageName;
+    private String packageCode;
     private String accessToken;
     private String refreshToken;
     private List<String> authorities;
+    private List<String> featureCodes;
 }

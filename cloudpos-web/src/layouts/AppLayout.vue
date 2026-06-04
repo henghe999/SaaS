@@ -24,7 +24,7 @@
         <div class="topbar__actions">
           <div class="identity">
             <strong>{{ auth.nickname || auth.username }}</strong>
-            <span>{{ auth.role === "platform" ? "平台管理员" : `商户管理员 / 租户 ${auth.tenantId}` }}</span>
+            <span>{{ identityLabel }}</span>
           </div>
           <el-button type="primary" plain @click="handleLogout">退出</el-button>
         </div>
@@ -39,6 +39,7 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import { useRoute, useRouter, RouterLink, RouterView } from "vue-router";
+import { PACKAGE_FEATURES } from "../constants/packageFeatures";
 import { useAuthStore } from "../stores/auth";
 
 const auth = useAuthStore();
@@ -46,23 +47,47 @@ const route = useRoute();
 const router = useRouter();
 
 const merchantItems = [
-  { to: "/merchant/dashboard", label: "商户总览", desc: "经营指标与看板" },
-  { to: "/merchant/pos", label: "POS 收银台", desc: "点单、会员、结算" },
-  { to: "/merchant/products", label: "商品中心", desc: "商品与库存" },
-  { to: "/merchant/employees", label: "员工管理", desc: "门店账号与状态" },
-  { to: "/merchant/members", label: "会员中心", desc: "等级、充值、积分" },
-  { to: "/merchant/orders", label: "订单中心", desc: "收银订单与退款" },
-  { to: "/merchant/marketing", label: "营销中心", desc: "优惠券与活动" },
-  { to: "/merchant/reports", label: "经营报表", desc: "趋势与排行" }
+  { to: "/merchant/dashboard", label: "商户总览", desc: "经营指标与看板", feature: PACKAGE_FEATURES.merchantDashboard },
+  { to: "/merchant/products", label: "商品中心", desc: "商品与库存", feature: PACKAGE_FEATURES.productManagement },
+  { to: "/merchant/employees", label: "员工管理", desc: "门店账号与状态", feature: PACKAGE_FEATURES.employeeManagement },
+  { to: "/merchant/members", label: "会员中心", desc: "等级、充值、积分", feature: PACKAGE_FEATURES.memberManagement },
+  { to: "/merchant/orders", label: "订单中心", desc: "收银订单与退款", feature: PACKAGE_FEATURES.orderManagement },
+  { to: "/merchant/marketing", label: "营销中心", desc: "优惠券与活动", feature: PACKAGE_FEATURES.marketingManagement },
+  { to: "/merchant/reports", label: "经营报表", desc: "趋势与排行", feature: PACKAGE_FEATURES.reportView },
+  { to: "/merchant/settings", label: "店铺设置", desc: "收银配置与小票模板", feature: PACKAGE_FEATURES.storeSetting }
+];
+
+const posItems = [
+  { to: "/pos/checkout", label: "扫码收银", desc: "点单、会员识别、优惠核销", feature: PACKAGE_FEATURES.posCheckout },
+  { to: "/pos/shift", label: "交班结算", desc: "班次统计与交班备注", feature: PACKAGE_FEATURES.posShift }
 ];
 
 const platformItems = [
-  { to: "/platform/dashboard", label: "平台总览", desc: "租户与交易视图" },
-  { to: "/platform/tenants", label: "租户管理", desc: "商户生命周期" },
-  { to: "/platform/subscriptions", label: "套餐管理", desc: "订阅与到期" }
+  { to: "/platform/dashboard", label: "平台总览", desc: "租户、套餐与配置总览" },
+  { to: "/platform/tenants", label: "租户审核", desc: "入驻审核与状态管理" },
+  { to: "/platform/packages", label: "套餐管理", desc: "套餐定义与订阅查看" },
+  { to: "/platform/configs", label: "系统配置", desc: "试用、支付与通知参数" }
 ];
 
-const menuItems = computed(() => (auth.role === "platform" ? platformItems : merchantItems));
+const menuItems = computed(() => {
+  if (auth.isPlatform) {
+    return platformItems;
+  }
+  if (auth.isCashier) {
+    return posItems.filter((item) => auth.hasFeature(item.feature));
+  }
+  return merchantItems.filter((item) => auth.hasFeature(item.feature));
+});
+
+const identityLabel = computed(() => {
+  if (auth.isPlatform) {
+    return "超级管理员 / 平台控制台";
+  }
+  if (auth.isCashier) {
+    return `${auth.packageName || "门店收银员套餐"} / 租户 ${auth.tenantId}`;
+  }
+  return `${auth.packageName || "商户套餐"} / 租户 ${auth.tenantId}`;
+});
 
 function handleLogout() {
   auth.logout();

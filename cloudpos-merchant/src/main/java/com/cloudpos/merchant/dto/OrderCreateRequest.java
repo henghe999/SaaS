@@ -12,6 +12,8 @@ public class OrderCreateRequest {
 
     private Long memberId;
 
+    private Long couponId;
+
     @NotNull(message = "payType cannot be null")
     private Integer payType;
 

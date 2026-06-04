@@ -16,4 +16,14 @@ public interface PermissionMapper {
         "WHERE ur.user_id = #{userId}"
     })
     List<String> listPermissionCodesByUserId(@Param("userId") Long userId);
+
+    @Select({
+        "SELECT r.role_code",
+        "FROM t_role r",
+        "INNER JOIN t_user_role ur ON ur.role_id = r.id",
+        "WHERE ur.user_id = #{userId}",
+        "ORDER BY r.id ASC",
+        "LIMIT 1"
+    })
+    String getPrimaryRoleCodeByUserId(@Param("userId") Long userId);
 }

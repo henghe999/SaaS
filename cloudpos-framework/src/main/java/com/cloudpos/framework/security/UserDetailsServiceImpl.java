@@ -24,6 +24,7 @@ public class UserDetailsServiceImpl implements UserDetailsService {
             throw new UnauthorizedException("invalid username or password");
         }
         List<String> authorities = permissionMapper.listPermissionCodesByUserId(user.getId());
-        return SecurityUserFactory.from(user, authorities);
+        String roleCode = permissionMapper.getPrimaryRoleCodeByUserId(user.getId());
+        return SecurityUserFactory.from(user, roleCode, authorities);
     }
 }

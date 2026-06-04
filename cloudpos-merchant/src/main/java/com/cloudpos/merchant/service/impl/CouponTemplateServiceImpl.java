@@ -9,12 +9,16 @@ import com.cloudpos.merchant.dto.CouponTemplateSaveRequest;
 import com.cloudpos.merchant.entity.CouponEntity;
 import com.cloudpos.merchant.entity.CouponTemplateEntity;
 import com.cloudpos.merchant.entity.MemberEntity;
+import com.cloudpos.merchant.vo.MemberCouponResponse;
 import com.cloudpos.merchant.mapper.CouponMapper;
 import com.cloudpos.merchant.mapper.CouponTemplateMapper;
 import com.cloudpos.merchant.mapper.MemberMapper;
 import com.cloudpos.merchant.service.CouponTemplateService;
 import java.time.LocalDateTime;
+import java.util.Map;
 import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -91,6 +95,32 @@ public class CouponTemplateServiceImpl extends ServiceImpl<CouponTemplateMapper,
         return coupon;
     }
 
+    @Override
+    public List<MemberCouponResponse> listMemberCoupons(Long memberId, Integer status) {
+        MemberEntity member = memberMapper.selectById(memberId);
+        if (member == null) {
+            throw new BusinessException("member not found");
+        }
+        List<CouponEntity> coupons = couponMapper.selectList(lambdaQueryCoupon(memberId, status));
+        Set<Long> templateIds = coupons.stream().map(CouponEntity::getTemplateId).collect(Collectors.toSet());
+        Map<Long, CouponTemplateEntity> templateMap = listByIds(templateIds).stream()
+            .collect(Collectors.toMap(CouponTemplateEntity::getId, item -> item));
+        return coupons.stream()
+            .map(coupon -> {
+                CouponTemplateEntity template = templateMap.get(coupon.getTemplateId());
+                return MemberCouponResponse.builder()
+                    .couponId(coupon.getId())
+                    .templateId(coupon.getTemplateId())
+                    .templateName(template == null ? "" : template.getTemplateName())
+                    .thresholdAmount(template == null ? null : template.getThresholdAmount())
+                    .discountAmount(template == null ? null : template.getDiscountAmount())
+                    .status(coupon.getStatus())
+                    .expireTime(template == null ? null : template.getExpireTime())
+                    .build();
+            })
+            .collect(Collectors.toList());
+    }
+
     private void copy(CouponTemplateSaveRequest request, CouponTemplateEntity entity) {
         entity.setTemplateName(request.getTemplateName());
         entity.setCouponType(request.getCouponType());
@@ -99,5 +129,12 @@ public class CouponTemplateServiceImpl extends ServiceImpl<CouponTemplateMapper,
         entity.setTotalCount(request.getTotalCount());
         entity.setStatus(request.getStatus());
         entity.setExpireTime(request.getExpireTime());
+    }
+
+    private com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<CouponEntity> lambdaQueryCoupon(Long memberId, Integer status) {
+        return new com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<CouponEntity>()
+            .eq(CouponEntity::getMemberId, memberId)
+            .eq(status != null, CouponEntity::getStatus, status)
+            .orderByDesc(CouponEntity::getReceivedTime);
     }
 }
