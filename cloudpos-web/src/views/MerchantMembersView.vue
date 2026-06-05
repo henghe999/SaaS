@@ -88,7 +88,13 @@
             <el-input v-model="form.memberName" placeholder="例如：李会员" />
           </el-form-item>
           <el-form-item label="手机号" prop="phone">
-            <el-input v-model="form.phone" placeholder="用于 POS 识别会员" />
+            <el-input
+              v-model="form.phone"
+              maxlength="11"
+              inputmode="numeric"
+              placeholder="请输入 11 位数字手机号"
+              @input="updateMemberPhone"
+            />
           </el-form-item>
         </div>
         <div class="form-grid">
@@ -136,6 +142,7 @@ import { computed, onMounted, ref } from "vue";
 import { ElMessage, ElMessageBox } from "element-plus";
 import type { FormInstance, FormRules } from "element-plus";
 import { createMember, fetchMembers, rechargeMember, updateMember } from "../api/cloudpos";
+import { normalizePhoneInput, phoneRules } from "../utils/validators";
 
 interface MemberItem {
   id: number;
@@ -171,7 +178,7 @@ const form = ref<MemberFormState>(createFormState());
 
 const rules: FormRules<MemberFormState> = {
   memberName: [{ required: true, message: "请输入会员姓名", trigger: "blur" }],
-  phone: [{ required: true, message: "请输入手机号", trigger: "blur" }],
+  phone: phoneRules,
   status: [{ required: true, message: "请选择会员状态", trigger: "change" }]
 };
 
@@ -209,6 +216,10 @@ function openDialog(item?: MemberItem) {
       }
     : createFormState();
   dialogVisible.value = true;
+}
+
+function updateMemberPhone(value: string) {
+  form.value.phone = normalizePhoneInput(value);
 }
 
 async function submitForm() {

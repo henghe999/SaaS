@@ -191,7 +191,9 @@ INSERT INTO t_system_config (id, config_group, config_key, config_name, config_v
 VALUES
     (1, 'system', 'trial.days', '试用天数', '30', 1, '新租户默认试用时长'),
     (2, 'payment', 'payment.enabled', '启用支付方式', 'cash,wechat,alipay,member', 1, '平台默认支付方式'),
-    (3, 'notify', 'notify.sms.enabled', '短信通知开关', 'false', 1, '短信通知总开关')
+    (3, 'notify', 'notify.sms.enabled', '短信通知开关', 'false', 1, '短信通知总开关'),
+    (4, 'register', 'register.enabled', '商户自助注册开关', 'true', 1, '控制登录页商户注册入口提交是否被后端接受'),
+    (5, 'register', 'register.defaultPackageCode', '注册默认套餐编码', 'basic', 1, '自助注册租户默认绑定的套餐编码')
 AS new_row
 ON DUPLICATE KEY UPDATE
     config_group = new_row.config_group,

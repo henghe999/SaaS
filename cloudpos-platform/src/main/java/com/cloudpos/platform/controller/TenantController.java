@@ -3,6 +3,7 @@ package com.cloudpos.platform.controller;
 import com.cloudpos.common.result.Result;
 import com.cloudpos.framework.security.SecurityUtils;
 import com.cloudpos.platform.dto.TenantAuditRequest;
+import com.cloudpos.platform.dto.TenantRegisterRequest;
 import com.cloudpos.platform.dto.TenantSaveRequest;
 import com.cloudpos.platform.entity.TenantEntity;
 import com.cloudpos.platform.service.TenantService;
@@ -43,6 +44,18 @@ public class TenantController {
     @PreAuthorize("hasAuthority('tenant:add')")
     public Result<TenantEntity> create(@Valid @RequestBody TenantSaveRequest request) {
         return Result.success(tenantService.create(request));
+    }
+
+    /**
+     * Registers a merchant tenant application from the public login page.
+     *
+     * @param request tenant registration request
+     * @return pending tenant application
+     */
+    @ApiOperation("商户自助注册")
+    @PostMapping("/register")
+    public Result<TenantEntity> register(@Valid @RequestBody TenantRegisterRequest request) {
+        return Result.success(tenantService.register(request));
     }
 
     /**

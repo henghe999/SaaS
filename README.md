@@ -59,7 +59,7 @@ database=cloudpos
 username=root
 ```
 
-3. 在项目根目录执行首次初始化：
+3. 在项目根目录执行首次初始化(使用该语句需在mysql指令行，极其不方便，请使用下方powershell的mysql语句导入)：
 
 ```sql
 source sql/init.sql;
@@ -112,6 +112,11 @@ POS 收银台：
 ## 完整启动教程
 
 以下步骤默认都在项目根目录 `\SaaS` 执行。
+如果在idea运行后端，忽略以下步骤
+如果在idea运行后端，忽略以下步骤
+如果在idea运行后端，忽略以下步骤
+如果在idea运行后端，忽略以下步骤
+如果在idea运行后端，忽略以下步骤
 
 ### 1. 安装后端依赖
 
@@ -123,7 +128,7 @@ POS 收银台：
 
 如果这里失败，优先检查：
 
-- JDK 是否为 17 或更高版本
+- JDK 是否为 17 或更高版本，最好用17跑，版本过高会产生依赖报错
 - Maven 是否使用仓库自带的 `.\.tools\apache-maven-3.9.9\bin\mvn.cmd`
 - 网络代理是否已正确配置到 Maven
 
@@ -164,13 +169,17 @@ POS 收银台：
 - `http://localhost:8081`
 
 ### 4. 启动前端
-
-在新的 PowerShell 窗口中执行（除cd指令外，前方加上nodejs的详细父目录路径 ）：
+如果在项目文件cloudpos-web中打开指令行且本机可用npm指令，运行命令行：
+```powershell
+npm install
+npm run dev
+```
+如果在新的 PowerShell 窗口中执行（在SaaS根目录启动，除cd指令外，前方加上nodejs的详细父目录路径 ）：
 
 ```powershell
 cd .\cloudpos-web
 \nodejs\npm.cmd install
-\nodejs\npm.cmd run dev
+\nodejs\npm.cmd run devS
 ```
 
 前端默认监听：

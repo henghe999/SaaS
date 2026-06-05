@@ -127,6 +127,11 @@ function handleLogout() {
 }
 
 .shell__sidebar {
+  position: sticky;
+  top: 0;
+  align-self: start;
+  height: 100vh;
+  overflow-y: auto;
   padding: 28px 22px;
   background: linear-gradient(180deg, rgba(12, 77, 83, 0.97) 0%, rgba(8, 43, 61, 0.98) 100%);
   color: #f4f8fb;
@@ -270,6 +275,9 @@ function handleLogout() {
   }
 
   .shell__sidebar {
+    position: static;
+    height: auto;
+    overflow: visible;
     padding-bottom: 18px;
   }
 

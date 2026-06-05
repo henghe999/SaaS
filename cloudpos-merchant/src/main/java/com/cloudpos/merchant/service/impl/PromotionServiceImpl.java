@@ -7,10 +7,14 @@ import com.cloudpos.merchant.entity.PromotionEntity;
 import com.cloudpos.merchant.mapper.PromotionMapper;
 import com.cloudpos.merchant.service.PromotionService;
 import java.util.List;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class PromotionServiceImpl extends ServiceImpl<PromotionMapper, PromotionEntity> implements PromotionService {
+
+    private static final int ENABLED_STATUS = 1;
 
     @Override
     public PromotionEntity create(PromotionSaveRequest request) {
@@ -33,10 +37,20 @@ public class PromotionServiceImpl extends ServiceImpl<PromotionMapper, Promotion
 
     @Override
     public List<PromotionEntity> listAll(Integer status) {
+        expireEndedPromotions();
         return lambdaQuery()
             .eq(status != null, PromotionEntity::getStatus, status)
             .orderByDesc(PromotionEntity::getCreateTime)
             .list();
+    }
+
+    /**
+     * Disables ended promotions so the UI and database status stay consistent.
+     */
+    @Scheduled(fixedDelay = 60_000L)
+    @Transactional(rollbackFor = Exception.class)
+    public void expireEndedPromotions() {
+        baseMapper.expireEndedActivePromotions();
     }
 
     private void copy(PromotionSaveRequest request, PromotionEntity entity) {

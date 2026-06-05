@@ -109,7 +109,12 @@
             <span>¥ {{ item.price }} / 件</span>
           </div>
           <div class="cart-item__actions">
-            <el-input-number v-model="item.quantity" :min="1" :max="Math.max(item.stock, 1)" />
+            <el-input-number
+              :model-value="item.quantity"
+              :min="0"
+              :max="Math.max(item.stock, 0)"
+              @update:model-value="updateCartQuantity(item, $event)"
+            />
             <b>¥ {{ lineAmount(item) }}</b>
           </div>
         </div>
@@ -382,6 +387,10 @@ function syncSelectedCouponEligibility() {
 }
 
 function addToCart(product: ProductItem) {
+  if (product.stock <= 0) {
+    ElMessage.warning("该商品库存为 0，无法加入购物车。");
+    return;
+  }
   const existing = cartItems.value.find((item) => item.id === product.id);
   if (existing) {
     if (existing.quantity < existing.stock) {
@@ -464,14 +473,40 @@ function applySoldStock(items: Array<{ productId: number; quantity: number }>) {
 }
 
 function syncCartStockLimits() {
+  const syncedItems: CartItem[] = [];
   cartItems.value.forEach((item) => {
     const latestProduct = products.value.find((product) => product.id === item.id);
     if (!latestProduct) {
       return;
     }
-    item.stock = latestProduct.stock;
-    item.quantity = Math.min(item.quantity, Math.max(latestProduct.stock, 1));
+    const stock = Math.max(Number(latestProduct.stock ?? 0), 0);
+    const quantity = Math.min(Math.max(Math.floor(Number(item.quantity ?? 0)), 0), stock);
+    if (quantity > 0) {
+      syncedItems.push({
+        ...item,
+        ...latestProduct,
+        stock,
+        quantity
+      });
+    }
   });
+  cartItems.value = syncedItems;
+}
+
+function updateCartQuantity(item: CartItem, value: number | undefined) {
+  const quantity = Math.floor(Number(value ?? 0));
+  if (!Number.isFinite(quantity) || quantity <= 0) {
+    removeCartItem(item.id);
+    return;
+  }
+  item.quantity = Math.min(quantity, Math.max(Number(item.stock ?? 0), 0));
+  if (item.quantity <= 0) {
+    removeCartItem(item.id);
+  }
+}
+
+function removeCartItem(productId: number) {
+  cartItems.value = cartItems.value.filter((item) => item.id !== productId);
 }
 
 function clearCart() {
@@ -493,10 +528,16 @@ async function submitOrder() {
   submitting.value = true;
   try {
     syncSelectedCouponEligibility();
-    const orderItems = cartItems.value.map((item) => ({
-      productId: item.id,
-      quantity: item.quantity
-    }));
+    const orderItems = cartItems.value
+      .filter((item) => item.quantity > 0)
+      .map((item) => ({
+        productId: item.id,
+        quantity: item.quantity
+      }));
+    if (orderItems.length === 0) {
+      ElMessage.warning("购物车为空，请先选择商品。");
+      return;
+    }
     const payload = {
       memberId: selectedMemberId.value,
       couponId: selectedCouponId.value,
@@ -535,6 +576,16 @@ async function refreshPreview() {
     previewSummary.value = null;
     return;
   }
+  const previewItems = cartItems.value
+    .filter((item) => item.quantity > 0)
+    .map((item) => ({
+      productId: item.id,
+      quantity: item.quantity
+    }));
+  if (previewItems.length === 0) {
+    previewSummary.value = null;
+    return;
+  }
 
   previewLoading.value = true;
   try {
@@ -543,10 +594,7 @@ async function refreshPreview() {
       couponId: selectedCouponId.value,
       payType: payType.value,
       discountAmount: Number(discountAmount.value || 0),
-      items: cartItems.value.map((item) => ({
-        productId: item.id,
-        quantity: item.quantity
-      }))
+      items: previewItems
     });
     previewSummary.value = {
       totalAmount: Number(data.totalAmount ?? 0),

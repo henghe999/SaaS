@@ -1,9 +1,14 @@
 import axios from "axios";
 import { merchantRequest, platformRequest } from "../utils/request";
 
+const publicPlatformRequest = axios.create({
+  baseURL: import.meta.env.VITE_PLATFORM_API_BASE_URL ?? "http://localhost:8080",
+  timeout: 10000
+});
+
 export async function login(payload: { username: string; password: string; tenantId?: number; entry: "merchant" | "platform" | "pos" }) {
   const client = payload.entry === "platform"
-    ? platformRequest
+    ? publicPlatformRequest
     : axios.create({
         baseURL: import.meta.env.VITE_MERCHANT_API_BASE_URL ?? "http://localhost:8081",
         timeout: 10000,
@@ -39,8 +44,79 @@ export async function fetchCategories() {
   return response.data.data;
 }
 
+export async function createCategory(payload: {
+  categoryName: string;
+  sortOrder: number;
+  status: number;
+}) {
+  const response = await merchantRequest.post("/api/category", payload);
+  return response.data.data;
+}
+
+export async function updateCategory(id: number, payload: {
+  categoryName: string;
+  sortOrder: number;
+  status: number;
+}) {
+  const response = await merchantRequest.put(`/api/category/${id}`, payload);
+  return response.data.data;
+}
+
+export async function deleteCategory(id: number) {
+  const response = await merchantRequest.delete(`/api/category/${id}`);
+  return response.data.data;
+}
+
 export async function fetchProducts(params?: { keyword?: string; status?: number }) {
   const response = await merchantRequest.get("/api/product/list", { params });
+  return response.data.data;
+}
+
+export async function createProduct(payload: {
+  categoryId: number;
+  productName: string;
+  barcode: string;
+  price: number;
+  costPrice?: number;
+  stock: number;
+  imageUrl?: string;
+  status: number;
+}) {
+  const response = await merchantRequest.post("/api/product", payload);
+  return response.data.data;
+}
+
+export async function updateProduct(id: number, payload: {
+  categoryId: number;
+  productName: string;
+  barcode: string;
+  price: number;
+  costPrice?: number;
+  stock: number;
+  imageUrl?: string;
+  status: number;
+}) {
+  const response = await merchantRequest.put(`/api/product/${id}`, payload);
+  return response.data.data;
+}
+
+export async function deleteProduct(id: number) {
+  const response = await merchantRequest.delete(`/api/product/${id}`);
+  return response.data.data;
+}
+
+export async function fetchOrders(params?: { orderNo?: string; status?: number }) {
+  const response = await merchantRequest.get("/api/order/list", { params });
+  return response.data.data;
+}
+
+export async function fetchOrderDetail(id: number) {
+  const response = await merchantRequest.get(`/api/order/${id}`);
+  return response.data.data;
+}
+
+export async function refundOrder(id: number, payload: { refundAmount: number; reason: string }) {
+  const response = await merchantRequest.post(`/api/order/${id}/refund`, payload);
   return response.data.data;
 }
 
@@ -271,6 +347,21 @@ export async function createTenant(payload: {
   adminPassword?: string;
 }) {
   const response = await platformRequest.post("/api/platform/tenant", payload);
+  return response.data.data;
+}
+
+export async function registerTenant(payload: {
+  tenantName: string;
+  contactName: string;
+  contactPhone: string;
+  address?: string;
+  adminUsername?: string;
+  adminPassword?: string;
+}) {
+  const response = await publicPlatformRequest.post("/api/platform/tenant/register", payload);
+  if (response.data?.code !== 200) {
+    throw new Error(response.data?.message ?? "注册失败");
+  }
   return response.data.data;
 }
 

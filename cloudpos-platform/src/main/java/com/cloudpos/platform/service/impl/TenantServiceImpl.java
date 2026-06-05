@@ -12,11 +12,14 @@ import com.cloudpos.framework.mapper.UserMapper;
 import com.cloudpos.framework.mapper.UserRoleMapper;
 import com.cloudpos.framework.security.SecurityUtils;
 import com.cloudpos.platform.dto.TenantAuditRequest;
+import com.cloudpos.platform.dto.TenantRegisterRequest;
 import com.cloudpos.platform.dto.TenantSaveRequest;
 import com.cloudpos.platform.entity.PackageDefinitionEntity;
+import com.cloudpos.platform.entity.SystemConfigEntity;
 import com.cloudpos.platform.entity.TenantEntity;
 import com.cloudpos.platform.entity.TenantSubscriptionEntity;
 import com.cloudpos.platform.mapper.PackageDefinitionMapper;
+import com.cloudpos.platform.mapper.SystemConfigMapper;
 import com.cloudpos.platform.mapper.TenantMapper;
 import com.cloudpos.platform.mapper.TenantSubscriptionMapper;
 import com.cloudpos.platform.service.TenantService;
@@ -30,8 +33,14 @@ import org.springframework.transaction.annotation.Transactional;
 public class TenantServiceImpl extends ServiceImpl<TenantMapper, TenantEntity> implements TenantService {
 
     private static final int TENANT_STATUS_ACTIVE = 1;
+    private static final int TENANT_STATUS_PENDING = 0;
     private static final int SUBSCRIPTION_STATUS_ACTIVE = 1;
     private static final int SUBSCRIPTION_STATUS_DISABLED = 0;
+    private static final int DEFAULT_TRIAL_DAYS = 30;
+    private static final String CONFIG_REGISTER_ENABLED = "register.enabled";
+    private static final String CONFIG_REGISTER_DEFAULT_PACKAGE = "register.defaultPackageCode";
+    private static final String CONFIG_TRIAL_DAYS = "trial.days";
+    private static final String DEFAULT_PACKAGE_CODE = "basic";
     private static final String DEFAULT_ADMIN_USERNAME = "merchant_admin";
     private static final String DEFAULT_ADMIN_PASSWORD = "Admin@123456";
     private static final List<String> MERCHANT_ADMIN_PERMISSION_CODES = List.of(
@@ -55,6 +64,7 @@ public class TenantServiceImpl extends ServiceImpl<TenantMapper, TenantEntity> i
     );
 
     private final PackageDefinitionMapper packageDefinitionMapper;
+    private final SystemConfigMapper systemConfigMapper;
     private final TenantSubscriptionMapper tenantSubscriptionMapper;
     private final RoleMapper roleMapper;
     private final PermissionMapper permissionMapper;
@@ -63,6 +73,7 @@ public class TenantServiceImpl extends ServiceImpl<TenantMapper, TenantEntity> i
     private final PasswordEncoder passwordEncoder;
 
     public TenantServiceImpl(PackageDefinitionMapper packageDefinitionMapper,
+                             SystemConfigMapper systemConfigMapper,
                              TenantSubscriptionMapper tenantSubscriptionMapper,
                              RoleMapper roleMapper,
                              PermissionMapper permissionMapper,
@@ -70,6 +81,7 @@ public class TenantServiceImpl extends ServiceImpl<TenantMapper, TenantEntity> i
                              UserRoleMapper userRoleMapper,
                              PasswordEncoder passwordEncoder) {
         this.packageDefinitionMapper = packageDefinitionMapper;
+        this.systemConfigMapper = systemConfigMapper;
         this.tenantSubscriptionMapper = tenantSubscriptionMapper;
         this.roleMapper = roleMapper;
         this.permissionMapper = permissionMapper;
@@ -82,6 +94,31 @@ public class TenantServiceImpl extends ServiceImpl<TenantMapper, TenantEntity> i
     @Transactional(rollbackFor = Exception.class)
     public TenantEntity create(TenantSaveRequest request) {
         PackageDefinitionEntity packageDefinition = loadEnabledPackageDefinition(request.getPackageDefinitionId());
+        return createTenantWithSetup(request, packageDefinition);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public TenantEntity register(TenantRegisterRequest request) {
+        if (!isConfigEnabled(CONFIG_REGISTER_ENABLED, true)) {
+            throw new BusinessException("merchant registration is disabled");
+        }
+        TenantSaveRequest saveRequest = new TenantSaveRequest();
+        saveRequest.setTenantName(request.getTenantName());
+        saveRequest.setContactName(request.getContactName());
+        saveRequest.setContactPhone(request.getContactPhone());
+        saveRequest.setAddress(request.getAddress());
+        saveRequest.setStatus(TENANT_STATUS_PENDING);
+        saveRequest.setExpireTime(LocalDateTime.now().plusDays(resolveTrialDays()));
+        saveRequest.setAuditRemark("商户自助注册申请");
+        saveRequest.setAdminUsername(request.getAdminUsername());
+        saveRequest.setAdminPassword(request.getAdminPassword());
+        PackageDefinitionEntity packageDefinition = loadRegistrationPackageDefinition();
+        saveRequest.setPackageDefinitionId(packageDefinition.getId());
+        return createTenantWithSetup(saveRequest, packageDefinition);
+    }
+
+    private TenantEntity createTenantWithSetup(TenantSaveRequest request, PackageDefinitionEntity packageDefinition) {
         TenantEntity tenant = new TenantEntity();
         copy(request, tenant);
         save(tenant);
@@ -117,6 +154,8 @@ public class TenantServiceImpl extends ServiceImpl<TenantMapper, TenantEntity> i
         tenant.setAuditorId(auditorId);
         updateById(tenant);
         syncSubscriptionStatus(id, request.getStatus());
+        syncTenantRoleStatus(id, request.getStatus());
+        syncTenantUserStatus(id, request.getStatus());
         return tenant;
     }
 
@@ -125,7 +164,7 @@ public class TenantServiceImpl extends ServiceImpl<TenantMapper, TenantEntity> i
         return lambdaQuery()
             .like(keyword != null && !keyword.isBlank(), TenantEntity::getTenantName, keyword)
             .eq(status != null, TenantEntity::getStatus, status)
-            .orderByDesc(TenantEntity::getCreateTime)
+            .orderByDesc(TenantEntity::getId)
             .list();
     }
 
@@ -139,6 +178,25 @@ public class TenantServiceImpl extends ServiceImpl<TenantMapper, TenantEntity> i
         }
         if (packageDefinition.getStatus() == null || packageDefinition.getStatus() != 1) {
             throw new BusinessException("package definition disabled");
+        }
+        return packageDefinition;
+    }
+
+    private PackageDefinitionEntity loadRegistrationPackageDefinition() {
+        String packageCode = getEnabledConfigValue(CONFIG_REGISTER_DEFAULT_PACKAGE, DEFAULT_PACKAGE_CODE);
+        PackageDefinitionEntity packageDefinition = packageDefinitionMapper.selectOne(new LambdaQueryWrapper<PackageDefinitionEntity>()
+            .eq(PackageDefinitionEntity::getPackageCode, packageCode)
+            .eq(PackageDefinitionEntity::getStatus, 1)
+            .last("LIMIT 1"));
+        if (packageDefinition != null) {
+            return packageDefinition;
+        }
+        packageDefinition = packageDefinitionMapper.selectOne(new LambdaQueryWrapper<PackageDefinitionEntity>()
+            .eq(PackageDefinitionEntity::getStatus, 1)
+            .orderByAsc(PackageDefinitionEntity::getSortOrder)
+            .last("LIMIT 1"));
+        if (packageDefinition == null) {
+            throw new BusinessException("no enabled package definition for registration");
         }
         return packageDefinition;
     }
@@ -190,10 +248,28 @@ public class TenantServiceImpl extends ServiceImpl<TenantMapper, TenantEntity> i
     }
 
     private void syncSubscriptionStatus(Long tenantId, Integer tenantStatus) {
+        TenantEntity tenant = getById(tenantId);
         TenantSubscriptionEntity update = new TenantSubscriptionEntity();
         update.setStatus(resolveSubscriptionStatus(tenantStatus));
+        if (tenant != null) {
+            update.setExpireTime(tenant.getExpireTime());
+        }
         tenantSubscriptionMapper.update(update, new LambdaUpdateWrapper<TenantSubscriptionEntity>()
             .eq(TenantSubscriptionEntity::getTenantId, tenantId));
+    }
+
+    private void syncTenantUserStatus(Long tenantId, Integer tenantStatus) {
+        UserEntity update = new UserEntity();
+        update.setStatus(tenantStatus != null && tenantStatus == TENANT_STATUS_ACTIVE ? 1 : 0);
+        userMapper.update(update, new LambdaUpdateWrapper<UserEntity>()
+            .eq(UserEntity::getTenantId, tenantId));
+    }
+
+    private void syncTenantRoleStatus(Long tenantId, Integer tenantStatus) {
+        RoleEntity update = new RoleEntity();
+        update.setStatus(tenantStatus != null && tenantStatus == TENANT_STATUS_ACTIVE ? 1 : 0);
+        roleMapper.update(update, new LambdaUpdateWrapper<RoleEntity>()
+            .eq(RoleEntity::getTenantId, tenantId));
     }
 
     private Integer resolveSubscriptionStatus(Integer tenantStatus) {
@@ -204,6 +280,32 @@ public class TenantServiceImpl extends ServiceImpl<TenantMapper, TenantEntity> i
 
     private String blankToDefault(String value, String defaultValue) {
         return value == null || value.isBlank() ? defaultValue : value.trim();
+    }
+
+    private boolean isConfigEnabled(String configKey, boolean defaultValue) {
+        String value = getEnabledConfigValue(configKey, defaultValue ? "true" : "false");
+        return "true".equalsIgnoreCase(value) || "1".equals(value) || "yes".equalsIgnoreCase(value);
+    }
+
+    private int resolveTrialDays() {
+        String value = getEnabledConfigValue(CONFIG_TRIAL_DAYS, String.valueOf(DEFAULT_TRIAL_DAYS));
+        try {
+            int days = Integer.parseInt(value);
+            return days > 0 ? days : DEFAULT_TRIAL_DAYS;
+        } catch (NumberFormatException ignored) {
+            return DEFAULT_TRIAL_DAYS;
+        }
+    }
+
+    private String getEnabledConfigValue(String configKey, String defaultValue) {
+        SystemConfigEntity config = systemConfigMapper.selectOne(new LambdaQueryWrapper<SystemConfigEntity>()
+            .eq(SystemConfigEntity::getConfigKey, configKey)
+            .eq(SystemConfigEntity::getStatus, 1)
+            .last("LIMIT 1"));
+        if (config == null || config.getConfigValue() == null || config.getConfigValue().isBlank()) {
+            return defaultValue;
+        }
+        return config.getConfigValue().trim();
     }
 
     private void copy(TenantSaveRequest request, TenantEntity tenant) {

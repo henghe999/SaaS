@@ -6,6 +6,8 @@ import cn.hutool.core.util.RandomUtil;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.cloudpos.common.exception.BusinessException;
+import com.cloudpos.framework.entity.UserEntity;
+import com.cloudpos.framework.mapper.UserMapper;
 import com.cloudpos.framework.security.LoginUser;
 import com.cloudpos.framework.security.SecurityUtils;
 import com.cloudpos.merchant.entity.CouponEntity;
@@ -72,6 +74,7 @@ public class OrderServiceImpl extends ServiceImpl<OrderMapper, OrderEntity> impl
     private final CouponTemplateMapper couponTemplateMapper;
     private final PromotionMapper promotionMapper;
     private final MemberPointsLogMapper memberPointsLogMapper;
+    private final UserMapper userMapper;
 
     @Override
     @Transactional(rollbackFor = Exception.class)
@@ -95,6 +98,7 @@ public class OrderServiceImpl extends ServiceImpl<OrderMapper, OrderEntity> impl
         order.setTotalAmount(totalAmount);
         order.setDiscountAmount(discountAmount);
         order.setPayAmount(payAmount);
+        applyCashierAccount(order, loginUser.getUsername());
         save(order);
 
         orderItems.forEach(orderItem -> {
@@ -116,6 +120,8 @@ public class OrderServiceImpl extends ServiceImpl<OrderMapper, OrderEntity> impl
             .order(order)
             .items(orderItems)
             .member(member)
+            .cashierUsername(loginUser.getUsername())
+            .cashierAccount(loginUser.getUsername())
             .build();
     }
 
@@ -139,14 +145,26 @@ public class OrderServiceImpl extends ServiceImpl<OrderMapper, OrderEntity> impl
 
     @Override
     public OrderDetailResponse detail(Long id) {
-        OrderEntity order = getById(id);
+        OrderEntity order = baseMapper.selectDetailById(id);
         if (order == null) {
             throw new BusinessException("order not found");
         }
         List<OrderItemEntity> items = orderItemMapper.selectList(new LambdaQueryWrapper<OrderItemEntity>()
             .eq(OrderItemEntity::getOrderId, id)
             .orderByAsc(OrderItemEntity::getId));
-        return OrderDetailResponse.builder().order(order).items(items).build();
+        MemberEntity member = order.getMemberId() == null ? null : memberMapper.selectById(order.getMemberId());
+        String cashierAccount = order.getCashierAccount();
+        if (cashierAccount == null || cashierAccount.isBlank()) {
+            cashierAccount = resolveCashierAccount(order.getCashierId());
+        }
+        applyCashierAccount(order, cashierAccount);
+        return OrderDetailResponse.builder()
+            .order(order)
+            .items(items)
+            .member(member)
+            .cashierUsername(cashierAccount)
+            .cashierAccount(cashierAccount)
+            .build();
     }
 
     @Override
@@ -322,6 +340,22 @@ public class OrderServiceImpl extends ServiceImpl<OrderMapper, OrderEntity> impl
             .replace(":", "")
             .replace(" ", "")
             + RandomUtil.randomNumbers(6);
+    }
+
+    private String resolveCashierAccount(Long cashierId) {
+        if (cashierId == null) {
+            return null;
+        }
+        UserEntity cashier = userMapper.selectById(cashierId);
+        if (cashier == null || cashier.getUsername() == null || cashier.getUsername().isBlank()) {
+            return null;
+        }
+        return cashier.getUsername();
+    }
+
+    private void applyCashierAccount(OrderEntity order, String cashierAccount) {
+        order.setCashierUsername(cashierAccount);
+        order.setCashierAccount(cashierAccount);
     }
 
     private MemberEntity loadMember(Long memberId) {

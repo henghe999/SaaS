@@ -14,4 +14,6 @@ public class OrderDetailResponse {
     private OrderEntity order;
     private List<OrderItemEntity> items;
     private MemberEntity member;
+    private String cashierUsername;
+    private String cashierAccount;
 }

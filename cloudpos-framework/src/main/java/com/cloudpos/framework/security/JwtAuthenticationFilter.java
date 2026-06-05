@@ -31,6 +31,29 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     private final TenantPackageFeatureService tenantPackageFeatureService;
 
     /**
+     * Skips JWT parsing for endpoints that must remain usable with no or stale tokens.
+     *
+     * @param request current HTTP request
+     * @return true when this filter should not inspect the Authorization header
+     */
+    @Override
+    protected boolean shouldNotFilter(HttpServletRequest request) {
+        String method = request.getMethod();
+        String path = request.getServletPath();
+        if ("OPTIONS".equalsIgnoreCase(method)) {
+            return true;
+        }
+        return "/api/auth/login".equals(path)
+            || "/api/auth/refresh".equals(path)
+            || "/api/platform/tenant/register".equals(path)
+            || "/c".equals(path)
+            || path.startsWith("/swagger-resources/")
+            || path.startsWith("/webjars/")
+            || "/v2/api-docs".equals(path)
+            || path.startsWith("/v3/api-docs/");
+    }
+
+    /**
      * Extracts the JWT, rebuilds the user identity and populates the security context.
      *
      * @param request current HTTP request

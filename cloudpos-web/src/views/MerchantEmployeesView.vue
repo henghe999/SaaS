@@ -84,7 +84,13 @@
         </div>
         <div class="form-grid">
           <el-form-item label="手机号" prop="phone">
-            <el-input v-model="form.phone" placeholder="用于员工联系和识别" />
+            <el-input
+              v-model="form.phone"
+              maxlength="11"
+              inputmode="numeric"
+              placeholder="请输入 11 位数字手机号"
+              @input="updateEmployeePhone"
+            />
           </el-form-item>
           <el-form-item label="账号状态" prop="status">
             <el-select v-model="form.status">
@@ -143,6 +149,7 @@ import { computed, onMounted, ref } from "vue";
 import { ElMessage } from "element-plus";
 import type { FormInstance, FormRules } from "element-plus";
 import { createEmployee, fetchEmployeeShifts, fetchEmployees, updateEmployee } from "../api/cloudpos";
+import { normalizePhoneInput, phoneRules } from "../utils/validators";
 
 interface EmployeeItem {
   id: number;
@@ -192,7 +199,7 @@ const form = ref<EmployeeFormState>(createFormState());
 const rules: FormRules<EmployeeFormState> = {
   username: [{ required: true, message: "请输入登录账号", trigger: "blur" }],
   nickname: [{ required: true, message: "请输入员工姓名", trigger: "blur" }],
-  phone: [{ required: true, message: "请输入手机号", trigger: "blur" }],
+  phone: phoneRules,
   status: [{ required: true, message: "请选择账号状态", trigger: "change" }]
 };
 
@@ -242,6 +249,10 @@ function openDialog(item?: EmployeeItem) {
       }
     : createFormState();
   dialogVisible.value = true;
+}
+
+function updateEmployeePhone(value: string) {
+  form.value.phone = normalizePhoneInput(value);
 }
 
 async function submitForm() {

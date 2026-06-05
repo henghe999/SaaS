@@ -54,6 +54,7 @@
       </div>
 
       <el-table v-loading="loading" :data="tenants" stripe row-key="id">
+        <el-table-column prop="id" label="租户 ID" width="100" />
         <el-table-column prop="tenantName" label="租户名称" min-width="180" />
         <el-table-column label="联系人" min-width="180">
           <template #default="{ row }">
@@ -120,7 +121,13 @@
             <el-input v-model="createForm.contactName" placeholder="店长或负责人姓名" />
           </el-form-item>
           <el-form-item label="联系电话" prop="contactPhone">
-            <el-input v-model="createForm.contactPhone" placeholder="手机号" />
+            <el-input
+              v-model="createForm.contactPhone"
+              maxlength="11"
+              inputmode="numeric"
+              placeholder="请输入 11 位数字手机号"
+              @input="updateCreatePhone"
+            />
           </el-form-item>
         </div>
         <div class="form-grid">
@@ -197,6 +204,7 @@ import { computed, onMounted, ref } from "vue";
 import { ElMessage } from "element-plus";
 import type { FormInstance, FormRules } from "element-plus";
 import { auditTenant, createTenant, fetchPackageDefinitions, fetchSubscriptions, fetchTenants } from "../api/cloudpos";
+import { normalizePhoneInput, phoneRules } from "../utils/validators";
 
 interface TenantItem {
   id: number;
@@ -272,7 +280,7 @@ const rules: FormRules<TenantAuditFormState> = {
 const createRules: FormRules<TenantCreateFormState> = {
   tenantName: [{ required: true, message: "请输入租户名称", trigger: "blur" }],
   contactName: [{ required: true, message: "请输入联系人", trigger: "blur" }],
-  contactPhone: [{ required: true, message: "请输入联系电话", trigger: "blur" }],
+  contactPhone: phoneRules,
   status: [{ required: true, message: "请选择初始状态", trigger: "change" }],
   expireTime: [{ required: true, message: "请选择到期时间", trigger: "change" }],
   packageDefinitionId: [{ required: true, message: "请选择平台套餐", trigger: "change" }]
@@ -356,6 +364,10 @@ function openAuditDialog(item: TenantItem, targetStatus?: number) {
 function openCreateDialog() {
   createForm.value = createTenantFormState();
   createDialogVisible.value = true;
+}
+
+function updateCreatePhone(value: string) {
+  createForm.value.contactPhone = normalizePhoneInput(value);
 }
 
 function closeCreateDialog() {

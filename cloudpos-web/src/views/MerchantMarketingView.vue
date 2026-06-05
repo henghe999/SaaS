@@ -8,7 +8,6 @@
         </div>
         <div class="hero-actions">
           <el-button type="primary" @click="openCouponDialog()">新建券模板</el-button>
-          <el-button type="success" plain @click="openPromotionDialog()">新建促销活动</el-button>
         </div>
       </div>
       <div class="hero-stats">
@@ -40,7 +39,7 @@
           <small>{{ expiringCouponTemplates.map((item) => item.templateName).join(" / ") }}</small>
         </article>
         <article v-if="endingPromotions.length" class="alert-card">
-          <span>活动即将结束</span>
+          <span>活动 24 小时内到期</span>
           <strong>{{ endingPromotions.length }} 个</strong>
           <small>{{ endingPromotions.map((item) => item.promotionName).join(" / ") }}</small>
         </article>
@@ -554,7 +553,7 @@ const expiringCouponTemplates = computed(() =>
     if (!item.expireTime || item.status !== 1) {
       return false;
     }
-    return remainingDays(item.expireTime) <= 3 && remainingDays(item.expireTime) >= 0;
+    return isWithinNextDays(item.expireTime, 3);
   })
 );
 const endingPromotions = computed(() =>
@@ -562,7 +561,7 @@ const endingPromotions = computed(() =>
     if (!item.endTime || item.status !== 1) {
       return false;
     }
-    return remainingDays(item.endTime) <= 3 && remainingDays(item.endTime) >= 0;
+    return isWithinNextDays(item.endTime, 1);
   })
 );
 const filteredCouponTemplates = computed(() =>
@@ -1066,9 +1065,13 @@ function formatRange(start?: string | null, end?: string | null) {
   return `${formatDateTime(start)} 至 ${formatDateTime(end)}`;
 }
 
-function remainingDays(value: string) {
-  const diff = new Date(value).getTime() - Date.now();
-  return Math.ceil(diff / (24 * 60 * 60 * 1000));
+function isWithinNextDays(value: string, days: number) {
+  const target = new Date(value).getTime();
+  if (!Number.isFinite(target)) {
+    return false;
+  }
+  const diff = target - Date.now();
+  return diff >= 0 && diff <= days * 24 * 60 * 60 * 1000;
 }
 </script>
 

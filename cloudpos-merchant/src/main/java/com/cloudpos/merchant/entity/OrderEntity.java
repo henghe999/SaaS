@@ -1,5 +1,6 @@
 package com.cloudpos.merchant.entity;
 
+import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableName;
 import com.cloudpos.framework.entity.TenantScopedEntity;
 import java.math.BigDecimal;
@@ -19,4 +20,10 @@ public class OrderEntity extends TenantScopedEntity {
     private BigDecimal payAmount;
     private Integer payType;
     private Integer status;
+
+    @TableField(exist = false)
+    private String cashierUsername;
+
+    @TableField(exist = false)
+    private String cashierAccount;
 }

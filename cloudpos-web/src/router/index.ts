@@ -51,22 +51,13 @@ const routes: RouteRecordRaw[] = [
       {
         path: "merchant/products",
         name: "merchant-products",
-        component: () => import("../views/GenericModuleView.vue"),
+        component: () => import("../views/MerchantProductsView.vue"),
         meta: {
           title: "商品中心",
           scope: "merchant",
           allowedRoleCodes: ["merchant_admin"],
           requiredAllPackageFeatures: [PACKAGE_FEATURES.productManagement],
-          endpoint: "/api/product/list",
-          importTemplateEndpoint: "/api/product/import-template",
-          importEndpoint: "/api/product/import",
-          caption: "覆盖商品、分类、库存的基础运营入口。",
-          columns: [
-            { prop: "productName", label: "商品名" },
-            { prop: "barcode", label: "条码" },
-            { prop: "price", label: "售价" },
-            { prop: "stock", label: "库存" }
-          ]
+          caption: "维护商品、分类、条码、价格和库存。"
         }
       },
       {
@@ -103,21 +94,13 @@ const routes: RouteRecordRaw[] = [
       {
         path: "merchant/orders",
         name: "merchant-orders",
-        component: () => import("../views/GenericModuleView.vue"),
+        component: () => import("../views/MerchantOrdersView.vue"),
         meta: {
           title: "订单中心",
           scope: "merchant",
           allowedRoleCodes: ["merchant_admin"],
           requiredAllPackageFeatures: [PACKAGE_FEATURES.orderManagement],
-          endpoint: "/api/order/list",
-          exportEndpoint: "/api/order/export",
-          caption: "用于收银订单查询、退款与订单稽核。",
-          columns: [
-            { prop: "orderNo", label: "订单号" },
-            { prop: "payAmount", label: "实付" },
-            { prop: "payType", label: "支付方式" },
-            { prop: "status", label: "状态" }
-          ]
+          caption: "查询收银订单、查看明细并核对支付流水。"
         }
       },
       {

@@ -49,7 +49,8 @@ public class SecurityConfig {
             .antMatchers(
                 "/api/auth/login",
                 "/api/auth/refresh",
-                "/doc.html",
+                "/api/platform/tenant/register",
+                "/c",
                 "/swagger-resources/**",
                 "/webjars/**",
                 "/v2/api-docs",
