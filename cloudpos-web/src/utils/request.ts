@@ -32,16 +32,25 @@ function createRequest(baseURL: string, includeTenantHeader: boolean): AxiosInst
     return config;
   });
 
-  client.interceptors.response.use((response) => {
-    if (response.config.responseType === "blob" || response.config.responseType === "arraybuffer") {
+  client.interceptors.response.use(
+    (response) => {
+      if (response.config.responseType === "blob" || response.config.responseType === "arraybuffer") {
+        return response;
+      }
+      const payload = response.data as Partial<ApiEnvelope> | undefined;
+      if (payload && typeof payload === "object" && "code" in payload && payload.code !== 200) {
+        throw new Error(payload.message ?? "request failed");
+      }
       return response;
+    },
+    (error) => {
+      const payload = error?.response?.data as Partial<ApiEnvelope> | undefined;
+      if (payload && typeof payload === "object" && typeof payload.message === "string" && payload.message) {
+        throw new Error(payload.message);
+      }
+      throw error;
     }
-    const payload = response.data as Partial<ApiEnvelope> | undefined;
-    if (payload && typeof payload === "object" && "code" in payload && payload.code !== 200) {
-      throw new Error(payload.message ?? "request failed");
-    }
-    return response;
-  });
+  );
 
   return client;
 }

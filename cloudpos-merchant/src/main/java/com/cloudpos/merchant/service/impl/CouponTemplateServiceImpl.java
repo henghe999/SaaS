@@ -102,10 +102,14 @@ public class CouponTemplateServiceImpl extends ServiceImpl<CouponTemplateMapper,
             throw new BusinessException("member not found");
         }
         List<CouponEntity> coupons = couponMapper.selectList(lambdaQueryCoupon(memberId, status));
+        if (coupons == null || coupons.isEmpty()) {
+            return List.of();
+        }
         Set<Long> templateIds = coupons.stream().map(CouponEntity::getTemplateId).collect(Collectors.toSet());
         Map<Long, CouponTemplateEntity> templateMap = listByIds(templateIds).stream()
             .collect(Collectors.toMap(CouponTemplateEntity::getId, item -> item));
         return coupons.stream()
+            .filter(coupon -> isVisibleMemberCoupon(coupon, templateMap.get(coupon.getTemplateId()), status))
             .map(coupon -> {
                 CouponTemplateEntity template = templateMap.get(coupon.getTemplateId());
                 return MemberCouponResponse.builder()
@@ -119,6 +123,23 @@ public class CouponTemplateServiceImpl extends ServiceImpl<CouponTemplateMapper,
                     .build();
             })
             .collect(Collectors.toList());
+    }
+
+    private boolean isVisibleMemberCoupon(CouponEntity coupon, CouponTemplateEntity template, Integer status) {
+        if (status == null) {
+            return true;
+        }
+        if (coupon.getStatus() == null || !coupon.getStatus().equals(status)) {
+            return false;
+        }
+        if (status != 1) {
+            return true;
+        }
+        return template != null
+            && template.getStatus() != null
+            && template.getStatus() == 1
+            && template.getExpireTime() != null
+            && !template.getExpireTime().isBefore(LocalDateTime.now());
     }
 
     private void copy(CouponTemplateSaveRequest request, CouponTemplateEntity entity) {

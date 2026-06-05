@@ -206,6 +206,15 @@ const routes: RouteRecordRaw[] = [
           allowedRoleCodes: ["platform_admin"],
           caption: "统一维护平台级试用规则、支付开关和通知参数。"
         }
+      },
+      {
+        path: "access-limited",
+        name: "access-limited",
+        component: () => import("../views/AccessLimitedView.vue"),
+        meta: {
+          title: "访问受限",
+          caption: "当前账号暂无可进入模块，请刷新权限或重新登录。"
+        }
       }
     ]
   }
@@ -230,17 +239,24 @@ router.beforeEach(async (to) => {
   if (to.path === "/login" && auth.isLoggedIn) {
     return resolveHomePath(auth.roleCode, auth.featureCodes);
   }
+  if (to.name === "access-limited") {
+    return true;
+  }
   if (to.meta.allowedRoleCodes && !to.meta.allowedRoleCodes.includes(auth.roleCode)) {
-    return resolveHomePath(auth.roleCode, auth.featureCodes);
+    return fallbackPath(to.path, resolveHomePath(auth.roleCode, auth.featureCodes));
   }
   if (to.meta.requiredAnyPackageFeatures && !auth.hasAnyFeature(to.meta.requiredAnyPackageFeatures)) {
-    return resolveHomePath(auth.roleCode, auth.featureCodes);
+    return fallbackPath(to.path, resolveHomePath(auth.roleCode, auth.featureCodes));
   }
   if (to.meta.requiredAllPackageFeatures && !auth.hasAllFeatures(to.meta.requiredAllPackageFeatures)) {
-    return resolveHomePath(auth.roleCode, auth.featureCodes);
+    return fallbackPath(to.path, resolveHomePath(auth.roleCode, auth.featureCodes));
   }
   return true;
 });
+
+function fallbackPath(currentPath: string, nextPath: string) {
+  return nextPath === currentPath ? "/access-limited" : nextPath;
+}
 
 async function refreshAuthSnapshot(auth: ReturnType<typeof useAuthStore>) {
   try {

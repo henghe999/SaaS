@@ -11,6 +11,7 @@ import com.cloudpos.platform.mapper.TenantSubscriptionMapper;
 import com.cloudpos.platform.service.PackageDefinitionService;
 import com.cloudpos.platform.vo.PackageFeatureOptionResponse;
 import java.util.List;
+import java.util.Locale;
 import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 
@@ -29,7 +30,10 @@ public class PackageDefinitionServiceImpl extends ServiceImpl<PackageDefinitionM
 
     @Override
     public PackageDefinitionEntity create(PackageDefinitionSaveRequest request) {
-        validateUniqueCode(request.getPackageCode(), null);
+        String packageCode = normalizePackageCode(request.getPackageCode());
+        validateUniqueCode(packageCode, null);
+        validateUniqueSortOrder(request.getSortOrder(), null);
+        request.setPackageCode(packageCode);
         PackageDefinitionEntity entity = new PackageDefinitionEntity();
         copy(request, entity);
         save(entity);
@@ -43,7 +47,10 @@ public class PackageDefinitionServiceImpl extends ServiceImpl<PackageDefinitionM
             throw new BusinessException("package definition not found");
         }
         String previousPackageCode = entity.getPackageCode();
-        validateUniqueCode(request.getPackageCode(), id);
+        String packageCode = normalizePackageCode(request.getPackageCode());
+        validateUniqueCode(packageCode, id);
+        validateUniqueSortOrder(request.getSortOrder(), id);
+        request.setPackageCode(packageCode);
         copy(request, entity);
         updateById(entity);
         tenantSubscriptionMapper.syncPackageDefinition(entity, previousPackageCode);
@@ -73,7 +80,7 @@ public class PackageDefinitionServiceImpl extends ServiceImpl<PackageDefinitionM
     private void copy(PackageDefinitionSaveRequest request, PackageDefinitionEntity entity) {
         validateFeatureSelection(request.getFeatureCodes());
         String normalizedFeatureCodes = PackageFeatureCatalog.joinFeatureCodes(request.getFeatureCodes());
-        entity.setPackageName(request.getPackageName());
+        entity.setPackageName(request.getPackageName().trim());
         entity.setPackageCode(request.getPackageCode());
         entity.setPackagePrice(request.getPackagePrice());
         entity.setFeatureCodes(normalizedFeatureCodes);
@@ -84,12 +91,32 @@ public class PackageDefinitionServiceImpl extends ServiceImpl<PackageDefinitionM
 
     private void validateUniqueCode(String packageCode, Long excludeId) {
         long count = lambdaQuery()
-            .eq(PackageDefinitionEntity::getPackageCode, packageCode)
+            .apply("LOWER(package_code) = {0}", packageCode)
             .ne(excludeId != null, PackageDefinitionEntity::getId, excludeId)
             .count();
         if (count > 0) {
             throw new BusinessException("package code already exists");
         }
+    }
+
+    private void validateUniqueSortOrder(Integer sortOrder, Long excludeId) {
+        if (sortOrder == null || sortOrder < 0) {
+            throw new BusinessException("package sort order must be greater than or equal to zero");
+        }
+        long count = lambdaQuery()
+            .eq(PackageDefinitionEntity::getSortOrder, sortOrder)
+            .ne(excludeId != null, PackageDefinitionEntity::getId, excludeId)
+            .count();
+        if (count > 0) {
+            throw new BusinessException("package sort order already exists");
+        }
+    }
+
+    private String normalizePackageCode(String packageCode) {
+        if (packageCode == null || packageCode.isBlank()) {
+            throw new BusinessException("package code cannot be blank");
+        }
+        return packageCode.trim().toLowerCase(Locale.ROOT);
     }
 
     private void validateFeatureSelection(List<String> featureCodes) {

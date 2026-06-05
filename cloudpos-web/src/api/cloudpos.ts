@@ -163,6 +163,11 @@ export async function updateEmployee(id: number, payload: {
   return response.data.data;
 }
 
+export async function fetchEmployeeShifts(id: number) {
+  const response = await merchantRequest.get(`/api/employee/${id}/shifts`);
+  return response.data.data;
+}
+
 export async function issueCoupon(templateId: number, memberId: number) {
   const response = await merchantRequest.post(`/api/marketing/coupon-template/${templateId}/issue`, { memberId });
   return response.data.data;
@@ -249,6 +254,23 @@ export async function closeShift(payload?: { remark?: string }) {
 
 export async function fetchTenants(params?: { keyword?: string; status?: number }) {
   const response = await platformRequest.get("/api/platform/tenant/list", { params });
+  return response.data.data;
+}
+
+export async function createTenant(payload: {
+  tenantName: string;
+  contactName: string;
+  contactPhone: string;
+  address?: string;
+  logoUrl?: string;
+  status: number;
+  expireTime: string;
+  auditRemark?: string;
+  packageDefinitionId?: number | null;
+  adminUsername?: string;
+  adminPassword?: string;
+}) {
+  const response = await platformRequest.post("/api/platform/tenant", payload);
   return response.data.data;
 }
 

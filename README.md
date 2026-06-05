@@ -33,35 +33,56 @@ CloudPOS 是基于 Spring Boot + MyBatis-Plus + Spring Security + JWT + Vue 3 �
 - `cloudpos-platform`：平台端后端服务
 - `cloudpos-merchant`：商户端与 POS 后端服务
 - `cloudpos-web`：Vue 3 + Element Plus 前端控制台
-- `sql`：初始化脚本、演示数据、升级脚本
+- `sql`：初始化脚本、演示数据、基线副本
 
 ## 环境要求
 
 - JDK 17+
 - Maven 3.8+
 - MySQL 8.0+
-- Redis 6.0+
 - Node.js 18+
+- Windows PowerShell（当前仓库命令以 PowerShell 为例）
 
 ## 数据库初始化
 
-首次初始化：
+1. 先确认 MySQL 服务已经启动，并且你能使用有建库权限的账号登录。
+2. 按需修改后端数据库连接配置：
+   [cloudpos-platform/src/main/resources/application.yml](/SaaS/cloudpos-platform/src/main/resources/application.yml)
+   [cloudpos-merchant/src/main/resources/application.yml](/SaaS/cloudpos-merchant/src/main/resources/application.yml)
+
+当前仓库默认连接的是：
+
+```text
+host=localhost
+port=3306
+database=cloudpos
+username=root
+```
+
+3. 在项目根目录执行首次初始化：
 
 ```sql
 source sql/init.sql;
 source sql/data.sql;
 ```
 
-增量升级：
+如果你想严格按基线副本重建，也可以执行：
 
 ```sql
-source sql/upgrade_v2.sql;
+source sql/init.original.sql;
+source sql/data.original.sql;
 ```
 
-如果 PowerShell 导入 SQL 时出现中文乱码，建议使用：
+如果 PowerShell 导入 SQL 时出现中文乱码（SaaS文件前面要加上完整的父目录路径，下同），建议使用：
 
 ```powershell
-mysql --default-character-set=utf8mb4 -u root -p cloudpos -e "source D:/app/aicode/project/SaaS/sql/data.sql"
+mysql --default-character-set=utf8mb4 -u root -p cloudpos -e "source /SaaS/sql/data.sql"
+```
+
+更完整的一次性导入示例：
+
+```powershell
+mysql --default-character-set=utf8mb4 -u root -p -e "source SaaS/sql/init.sql; source /SaaS/sql/data.sql;"
 ```
 
 ## 默认账号
@@ -88,39 +109,99 @@ POS 收银台：
 - 商户管理员和收银员登录时需要带租户 ID
 - 当前商户员工账号就是收银员账号模型
 
-## 启动方式
+## 完整启动教程
 
-先安装所有后端模块：
+以下步骤默认都在项目根目录 `\SaaS` 执行。
+
+### 1. 安装后端依赖
+
+第一次启动前，先把公共模块安装到本地 Maven 仓库：
 
 ```powershell
 .\.tools\apache-maven-3.9.9\bin\mvn.cmd -DskipTests install
 ```
 
-启动平台端：
+如果这里失败，优先检查：
+
+- JDK 是否为 17 或更高版本
+- Maven 是否使用仓库自带的 `.\.tools\apache-maven-3.9.9\bin\mvn.cmd`
+- 网络代理是否已正确配置到 Maven
+
+### 2. 启动平台端后端
+
+方式一：直接执行 Maven 命令
 
 ```powershell
 .\.tools\apache-maven-3.9.9\bin\mvn.cmd -f .\cloudpos-platform\pom.xml spring-boot:run
 ```
 
-启动商户端与 POS 后端：
+方式二：执行仓库脚本
+
+```powershell
+.\start-platform.ps1
+```
+
+启动成功后默认监听：
+
+- `http://localhost:8080`
+
+### 3. 启动商户端 / POS 后端
+
+方式一：直接执行 Maven 命令
 
 ```powershell
 .\.tools\apache-maven-3.9.9\bin\mvn.cmd -f .\cloudpos-merchant\pom.xml spring-boot:run
 ```
 
-启动前端：
+方式二：执行仓库脚本
+
+```powershell
+.\start-merchant.ps1
+```
+
+启动成功后默认监听：
+
+- `http://localhost:8081`
+
+### 4. 启动前端
+
+在新的 PowerShell 窗口中执行（除cd指令外，前方加上nodejs的详细父目录路径 ）：
 
 ```powershell
 cd .\cloudpos-web
-D:\app\aicode\nodejs\npm.cmd install
-D:\app\aicode\nodejs\npm.cmd run dev
+\nodejs\npm.cmd install
+\nodejs\npm.cmd run dev
 ```
 
-默认端口：
+前端默认监听：
 
-- 平台端后端：`http://localhost:8080`
-- 商户端 / POS 后端：`http://localhost:8081`
 - 前端控制台：`http://localhost:5173`
+
+前端默认会直连：
+
+- 平台接口：`http://localhost:8080`
+- 商户 / POS 接口：`http://localhost:8081`
+
+如果你要改前端接口地址，可以通过 Vite 环境变量覆盖：
+
+```text
+VITE_PLATFORM_API_BASE_URL
+VITE_MERCHANT_API_BASE_URL
+```
+
+### 5. 启动成功判定
+
+你可以按下面标准快速确认是否全部启动成功：
+
+- 平台后端窗口出现 `Started`，并且 `8080` 端口可访问
+- 商户后端窗口出现 `Started`，并且 `8081` 端口可访问
+- 前端窗口出现 `VITE ready`，并显示 `http://localhost:5173`
+
+也可以在 PowerShell 里检查端口：
+
+```powershell
+Get-NetTCPConnection -LocalPort 5173,8080,8081 -State Listen
+```
 
 ## 前端入口说明
 
@@ -130,11 +211,41 @@ D:\app\aicode\nodejs\npm.cmd run dev
 - `merchant_admin` -> 商户管理端
 - `cashier_*` -> POS 收银台
 
+首次登录时建议这样填写：
+
+- 平台端
+  - 入口：`平台端`
+  - 用户名：`platform_admin`
+  - 密码：`Admin@123456`
+  - 不需要填写租户 ID
+- 商户端
+  - 入口：`商户端`
+  - 用户名：`merchant_admin`
+  - 密码：`Admin@123456`
+  - 租户 ID：`1`、`2` 或 `3`
+- POS 收银台
+  - 入口：`收银台`
+  - 用户名：`cashier_01` / `cashier_02` / `cashier_03`
+  - 密码：`Admin@123456`
+  - 租户 ID：分别对应 `1` / `2` / `3`
+
 如果页面空白，优先处理：
 
 1. `Ctrl + F5` 强制刷新
 2. 清除浏览器 `Local Storage` 中的 `cloudpos-auth`
 3. 使用无痕窗口重新打开
+
+如果后端报依赖缺失，例如 `cloudpos-framework` 找不到，先回到项目根目录重新执行一次：
+
+```powershell
+.\.tools\apache-maven-3.9.9\bin\mvn.cmd -DskipTests install
+```
+
+如果后端启动报数据库连接失败，优先检查：
+
+1. MySQL 服务是否已启动
+2. `application.yml` 中的账号、密码、库名是否与你本机一致
+3. `cloudpos` 库是否已经执行过 `sql/init.sql` 和 `sql/data.sql`
 
 ## 权限与返回语义
 
@@ -170,7 +281,7 @@ D:\app\aicode\nodejs\npm.cmd run dev
 
 ## 接口清单
 
-完整接口清单见 [API_LIST.md](D:/app/aicode/project/SaaS/API_LIST.md)。
+完整接口清单见 [API_LIST.md](/SaaS/API_LIST.md)。
 
 ## 目前已验证的关键链路
 

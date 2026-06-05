@@ -6,7 +6,7 @@
           <h3>套餐管理</h3>
           <p>维护平台套餐定义，并对照租户订阅使用情况，补齐超级管理员的套餐管理能力。</p>
         </div>
-        <el-button type="primary" @click="openDialog()">新增套餐</el-button>
+        <el-button type="primary" :disabled="loading" @click="openDialog()">新增套餐</el-button>
       </div>
       <div class="hero-stats">
         <article class="hero-card">
@@ -171,7 +171,7 @@ import {
   fetchSubscriptions,
   updatePackageDefinition
 } from "../api/cloudpos";
-import { splitFeatureCodes } from "../constants/packageFeatures";
+import { PACKAGE_FEATURES, splitFeatureCodes } from "../constants/packageFeatures";
 
 interface PackageItem {
   id: number;
@@ -314,6 +314,17 @@ async function submitForm() {
   if (!valid) {
     return;
   }
+  form.value.packageName = form.value.packageName.trim();
+  form.value.packageCode = normalizePackageCode(form.value.packageCode);
+  if (!validatePackageCode()) {
+    return;
+  }
+  if (!validateSortOrder()) {
+    return;
+  }
+  if (!validatePosFeaturePair()) {
+    return;
+  }
 
   saving.value = true;
   try {
@@ -327,8 +338,8 @@ async function submitForm() {
     dialogVisible.value = false;
     editingPackageId.value = null;
     await loadData();
-  } catch {
-    ElMessage.error("套餐保存失败，请检查编码唯一性与后端校验。");
+  } catch (error) {
+    ElMessage.error(requestErrorMessage(error, "套餐保存失败，请检查编码唯一性与后端校验。"));
   } finally {
     saving.value = false;
   }
@@ -346,8 +357,8 @@ async function toggleStatus(item: PackageItem) {
     });
     ElMessage.success(item.status === 1 ? "套餐已停用。" : "套餐已启用。");
     await loadData();
-  } catch {
-    ElMessage.error("套餐状态更新失败。");
+  } catch (error) {
+    ElMessage.error(requestErrorMessage(error, "套餐状态更新失败。"));
   }
 }
 
@@ -357,9 +368,63 @@ function createFormState(): PackageFormState {
     packageCode: "",
     packagePrice: 199,
     featureCodes: [],
-    sortOrder: 1,
+    sortOrder: nextSortOrder(),
     status: 1
   };
+}
+
+function nextSortOrder() {
+  if (packages.value.length === 0) {
+    return 1;
+  }
+  return Math.max(...packages.value.map((item) => Number(item.sortOrder ?? 0))) + 1;
+}
+
+function validateSortOrder() {
+  const duplicated = packages.value.some(
+    (item) => item.sortOrder === form.value.sortOrder && item.id !== editingPackageId.value
+  );
+  if (duplicated) {
+    ElMessage.warning("套餐排序不能与已有套餐重复，请选择一个新的排序值。");
+    return false;
+  }
+  return true;
+}
+
+function validatePosFeaturePair() {
+  const hasCheckout = form.value.featureCodes.includes(PACKAGE_FEATURES.posCheckout);
+  const hasShift = form.value.featureCodes.includes(PACKAGE_FEATURES.posShift);
+  if (hasCheckout !== hasShift) {
+    ElMessage.warning("POS 收银和交班结算需要同时勾选或同时取消。");
+    return false;
+  }
+  return true;
+}
+
+function validatePackageCode() {
+  if (!form.value.packageCode) {
+    ElMessage.warning("请输入套餐编码。");
+    return false;
+  }
+  const duplicated = packages.value.some(
+    (item) => normalizePackageCode(item.packageCode) === form.value.packageCode && item.id !== editingPackageId.value
+  );
+  if (duplicated) {
+    ElMessage.warning("套餐编码不能与已有套餐重复。");
+    return false;
+  }
+  return true;
+}
+
+function normalizePackageCode(value: string) {
+  return value.trim().toLowerCase();
+}
+
+function requestErrorMessage(error: unknown, fallback: string) {
+  if (error instanceof Error && error.message) {
+    return error.message;
+  }
+  return fallback;
 }
 
 function featureLabel(code: string) {

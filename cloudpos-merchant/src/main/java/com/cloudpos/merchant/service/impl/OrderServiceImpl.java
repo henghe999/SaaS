@@ -452,7 +452,7 @@ public class OrderServiceImpl extends ServiceImpl<OrderMapper, OrderEntity> impl
             throw new BusinessException("member balance payment requires member");
         }
         if (member.getBalance().compareTo(payAmount) < 0) {
-            throw new BusinessException("member balance insufficient");
+            throw new BusinessException("余额不足");
         }
         member.setBalance(member.getBalance().subtract(payAmount).setScale(2, RoundingMode.HALF_UP));
         memberMapper.updateById(member);

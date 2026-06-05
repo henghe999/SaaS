@@ -27,4 +27,7 @@ public class TenantSaveRequest {
     private LocalDateTime expireTime;
 
     private String auditRemark;
+    private Long packageDefinitionId;
+    private String adminUsername;
+    private String adminPassword;
 }

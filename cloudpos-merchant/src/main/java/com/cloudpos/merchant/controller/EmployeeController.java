@@ -4,6 +4,7 @@ import com.cloudpos.common.result.Result;
 import com.cloudpos.framework.annotation.RequirePackageFeature;
 import com.cloudpos.framework.tenant.PackageFeatureCodes;
 import com.cloudpos.merchant.dto.EmployeeSaveRequest;
+import com.cloudpos.merchant.entity.ShiftHandoverEntity;
 import com.cloudpos.merchant.service.EmployeeService;
 import com.cloudpos.merchant.vo.EmployeeListItemResponse;
 import io.swagger.annotations.Api;
@@ -89,5 +90,19 @@ public class EmployeeController {
     public Result<List<EmployeeListItemResponse>> list(@RequestParam(required = false) String keyword,
                                                        @RequestParam(required = false) Integer status) {
         return Result.success(employeeService.list(keyword, status));
+    }
+
+    /**
+     * Lists recent shift handovers for an employee.
+     *
+     * @param id employee identifier
+     * @return recent shift handover records
+     */
+    @ApiOperation("查询员工近一周班次记录")
+    @GetMapping("/{id}/shifts")
+    @PreAuthorize("hasAuthority('employee:view')")
+    @RequirePackageFeature(allOf = PackageFeatureCodes.EMPLOYEE_MANAGEMENT)
+    public Result<List<ShiftHandoverEntity>> shifts(@PathVariable Long id) {
+        return Result.success(employeeService.listRecentShifts(id));
     }
 }

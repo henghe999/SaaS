@@ -3,14 +3,15 @@ SET NAMES utf8mb4;
 
 INSERT INTO t_tenant (id, tenant_name, contact_name, contact_phone, address, logo_url, status, expire_time)
 VALUES (1, '演示商户', '张店长', '13800000000', '上海市浦东新区', NULL, 1, '2027-12-31 23:59:59')
+AS new_row
 ON DUPLICATE KEY UPDATE
-    tenant_name = VALUES(tenant_name),
-    contact_name = VALUES(contact_name),
-    contact_phone = VALUES(contact_phone),
-    address = VALUES(address),
-    logo_url = VALUES(logo_url),
-    status = VALUES(status),
-    expire_time = VALUES(expire_time);
+    tenant_name = new_row.tenant_name,
+    contact_name = new_row.contact_name,
+    contact_phone = new_row.contact_phone,
+    address = new_row.address,
+    logo_url = new_row.logo_url,
+    status = new_row.status,
+    expire_time = new_row.expire_time;
 
 INSERT INTO t_tenant (id, tenant_name, contact_name, contact_phone, address, logo_url, status, expire_time)
 VALUES
@@ -18,14 +19,15 @@ VALUES
     (3, '便利旗舰店', '陈店长', '13800000011', '深圳市南山区', NULL, 1, '2027-12-31 23:59:59'),
     (4, '待审核示例店', '林申请', '13800000012', '成都市高新区', NULL, 0, '2027-12-31 23:59:59'),
     (5, '冻结示例店', '赵运营', '13800000013', '重庆市渝北区', NULL, 2, '2027-12-31 23:59:59')
+AS new_row
 ON DUPLICATE KEY UPDATE
-    tenant_name = VALUES(tenant_name),
-    contact_name = VALUES(contact_name),
-    contact_phone = VALUES(contact_phone),
-    address = VALUES(address),
-    logo_url = VALUES(logo_url),
-    status = VALUES(status),
-    expire_time = VALUES(expire_time);
+    tenant_name = new_row.tenant_name,
+    contact_name = new_row.contact_name,
+    contact_phone = new_row.contact_phone,
+    address = new_row.address,
+    logo_url = new_row.logo_url,
+    status = new_row.status,
+    expire_time = new_row.expire_time;
 
 INSERT INTO t_role (id, tenant_id, role_name, role_code, status)
 VALUES
@@ -36,11 +38,12 @@ VALUES
     (5, 1, '收银员', 'cashier', 1),
     (6, 2, '收银员', 'cashier', 1),
     (7, 3, '收银员', 'cashier', 1)
+AS new_row
 ON DUPLICATE KEY UPDATE
-    tenant_id = VALUES(tenant_id),
-    role_name = VALUES(role_name),
-    role_code = VALUES(role_code),
-    status = VALUES(status);
+    tenant_id = new_row.tenant_id,
+    role_name = new_row.role_name,
+    role_code = new_row.role_code,
+    status = new_row.status;
 
 INSERT INTO t_permission (id, permission_name, permission_code)
 VALUES
@@ -87,9 +90,10 @@ VALUES
     (41, '系统配置编辑', 'config:edit'),
     (42, '店铺设置', 'store:setting'),
     (43, '交班结算', 'pos:shift')
+AS new_row
 ON DUPLICATE KEY UPDATE
-    permission_name = VALUES(permission_name),
-    permission_code = VALUES(permission_code);
+    permission_name = new_row.permission_name,
+    permission_code = new_row.permission_code;
 
 INSERT INTO t_user (id, tenant_id, username, password, nickname, phone, status)
 VALUES
@@ -100,16 +104,18 @@ VALUES
     (5, 1, 'cashier_01', '{noop}Admin@123456', '一号收银员', '13900000005', 1),
     (6, 2, 'cashier_02', '{noop}Admin@123456', '二号收银员', '13900000006', 1),
     (7, 3, 'cashier_03', '{noop}Admin@123456', '三号收银员', '13900000007', 1)
+AS new_row
 ON DUPLICATE KEY UPDATE
-    tenant_id = VALUES(tenant_id),
-    password = VALUES(password),
-    nickname = VALUES(nickname),
-    phone = VALUES(phone),
-    status = VALUES(status);
+    tenant_id = new_row.tenant_id,
+    password = new_row.password,
+    nickname = new_row.nickname,
+    phone = new_row.phone,
+    status = new_row.status;
 
 INSERT INTO t_user_role (user_id, role_id)
 VALUES (1, 1), (2, 2), (3, 3), (4, 4), (5, 5), (6, 6), (7, 7)
-ON DUPLICATE KEY UPDATE user_id = VALUES(user_id);
+AS new_row
+ON DUPLICATE KEY UPDATE user_id = new_row.user_id;
 
 INSERT INTO t_role_permission (role_id, permission_id)
 VALUES
@@ -144,21 +150,23 @@ VALUES
     (5, 4), (5, 8), (5, 13), (5, 15), (5, 19), (5, 43),
     (6, 4), (6, 8), (6, 13), (6, 15), (6, 19), (6, 43),
     (7, 4), (7, 8), (7, 13), (7, 15), (7, 19), (7, 43)
-ON DUPLICATE KEY UPDATE role_id = VALUES(role_id);
+AS new_row
+ON DUPLICATE KEY UPDATE role_id = new_row.role_id;
 
 INSERT INTO t_package_definition (id, package_name, package_code, package_price, feature_codes, feature_summary, sort_order, status)
 VALUES
     (1, '基础版', 'basic', 199.00, 'product_management,member_management,order_management,store_setting,pos_checkout,pos_shift', '商品中心、会员中心、订单中心、店铺设置、POS 收银、交班结算', 1, 1),
     (2, '专业版', 'pro', 399.00, 'merchant_dashboard,product_management,member_management,employee_management,order_management,marketing_management,report_view,store_setting,pos_checkout,pos_shift', '商户总览、商品中心、会员中心、员工管理、订单中心、营销中心、经营报表、店铺设置、POS 收银、交班结算', 2, 1),
     (3, '旗舰版', 'enterprise', 699.00, 'merchant_dashboard,product_management,member_management,employee_management,order_management,marketing_management,report_view,store_setting,pos_checkout,pos_shift', '商户总览、商品中心、会员中心、员工管理、订单中心、营销中心、经营报表、店铺设置、POS 收银、交班结算', 3, 1)
+AS new_row
 ON DUPLICATE KEY UPDATE
-    package_name = VALUES(package_name),
-    package_code = VALUES(package_code),
-    package_price = VALUES(package_price),
-    feature_codes = VALUES(feature_codes),
-    feature_summary = VALUES(feature_summary),
-    sort_order = VALUES(sort_order),
-    status = VALUES(status);
+    package_name = new_row.package_name,
+    package_code = new_row.package_code,
+    package_price = new_row.package_price,
+    feature_codes = new_row.feature_codes,
+    feature_summary = new_row.feature_summary,
+    sort_order = new_row.sort_order,
+    status = new_row.status;
 
 INSERT INTO t_tenant_subscription (id, tenant_id, package_definition_id, package_name, package_code, subscription_price, feature_codes, feature_summary, status, expire_time)
 VALUES
@@ -167,29 +175,31 @@ VALUES
     (3, 3, 3, '旗舰版', 'enterprise', 699.00, 'merchant_dashboard,product_management,member_management,employee_management,order_management,marketing_management,report_view,store_setting,pos_checkout,pos_shift', '商户总览、商品中心、会员中心、员工管理、订单中心、营销中心、经营报表、店铺设置、POS 收银、交班结算', 1, '2027-12-31 23:59:59'),
     (4, 4, 1, '基础版', 'basic', 199.00, 'product_management,member_management,order_management,store_setting,pos_checkout,pos_shift', '商品中心、会员中心、订单中心、店铺设置、POS 收银、交班结算', 0, '2027-12-31 23:59:59'),
     (5, 5, 2, '专业版', 'pro', 399.00, 'merchant_dashboard,product_management,member_management,employee_management,order_management,marketing_management,report_view,store_setting,pos_checkout,pos_shift', '商户总览、商品中心、会员中心、员工管理、订单中心、营销中心、经营报表、店铺设置、POS 收银、交班结算', 0, '2027-12-31 23:59:59')
+AS new_row
 ON DUPLICATE KEY UPDATE
-    tenant_id = VALUES(tenant_id),
-    package_definition_id = VALUES(package_definition_id),
-    package_name = VALUES(package_name),
-    package_code = VALUES(package_code),
-    subscription_price = VALUES(subscription_price),
-    feature_codes = VALUES(feature_codes),
-    feature_summary = VALUES(feature_summary),
-    status = VALUES(status),
-    expire_time = VALUES(expire_time);
+    tenant_id = new_row.tenant_id,
+    package_definition_id = new_row.package_definition_id,
+    package_name = new_row.package_name,
+    package_code = new_row.package_code,
+    subscription_price = new_row.subscription_price,
+    feature_codes = new_row.feature_codes,
+    feature_summary = new_row.feature_summary,
+    status = new_row.status,
+    expire_time = new_row.expire_time;
 
 INSERT INTO t_system_config (id, config_group, config_key, config_name, config_value, status, remark)
 VALUES
     (1, 'system', 'trial.days', '试用天数', '30', 1, '新租户默认试用时长'),
     (2, 'payment', 'payment.enabled', '启用支付方式', 'cash,wechat,alipay,member', 1, '平台默认支付方式'),
     (3, 'notify', 'notify.sms.enabled', '短信通知开关', 'false', 1, '短信通知总开关')
+AS new_row
 ON DUPLICATE KEY UPDATE
-    config_group = VALUES(config_group),
-    config_key = VALUES(config_key),
-    config_name = VALUES(config_name),
-    config_value = VALUES(config_value),
-    status = VALUES(status),
-    remark = VALUES(remark);
+    config_group = new_row.config_group,
+    config_key = new_row.config_key,
+    config_name = new_row.config_name,
+    config_value = new_row.config_value,
+    status = new_row.status,
+    remark = new_row.remark;
 
 INSERT INTO t_member_level (id, tenant_id, level_name, discount_rate, points_threshold, status)
 VALUES
@@ -200,57 +210,61 @@ VALUES
     (5, 2, '黑卡会员', 0.88, 5000, 1),
     (6, 3, '普通会员', 1.00, 0, 1),
     (7, 3, '尊享会员', 0.92, 2000, 1)
+AS new_row
 ON DUPLICATE KEY UPDATE
-    tenant_id = VALUES(tenant_id),
-    level_name = VALUES(level_name),
-    discount_rate = VALUES(discount_rate),
-    points_threshold = VALUES(points_threshold),
-    status = VALUES(status);
+    tenant_id = new_row.tenant_id,
+    level_name = new_row.level_name,
+    discount_rate = new_row.discount_rate,
+    points_threshold = new_row.points_threshold,
+    status = new_row.status;
 
 INSERT INTO t_member (id, tenant_id, member_name, phone, level_id, balance, points, status)
 VALUES
     (1, 1, '李会员', '13700000001', 1, 100.00, 120, 1),
     (2, 2, '周会员', '13700000002', 4, 80.00, 40, 1),
     (3, 3, '吴会员', '13700000003', 6, 220.00, 680, 1)
+AS new_row
 ON DUPLICATE KEY UPDATE
-    tenant_id = VALUES(tenant_id),
-    member_name = VALUES(member_name),
-    phone = VALUES(phone),
-    level_id = VALUES(level_id),
-    balance = VALUES(balance),
-    points = VALUES(points),
-    status = VALUES(status);
+    tenant_id = new_row.tenant_id,
+    member_name = new_row.member_name,
+    phone = new_row.phone,
+    level_id = new_row.level_id,
+    balance = new_row.balance,
+    points = new_row.points,
+    status = new_row.status;
 
 INSERT INTO t_coupon_template (id, tenant_id, template_name, coupon_type, threshold_amount, discount_amount, total_count, issued_count, status, expire_time)
 VALUES
     (1, 1, '满 50 减 10', 1, 50.00, 10.00, 1000, 1, 1, '2027-12-31 23:59:59'),
     (2, 2, '轻食店满 60 减 12', 1, 60.00, 12.00, 500, 0, 1, '2027-12-31 23:59:59'),
     (3, 3, '便利店立减 5 元', 2, 0.00, 5.00, 800, 0, 1, '2027-12-31 23:59:59')
+AS new_row
 ON DUPLICATE KEY UPDATE
-    tenant_id = VALUES(tenant_id),
-    template_name = VALUES(template_name),
-    coupon_type = VALUES(coupon_type),
-    threshold_amount = VALUES(threshold_amount),
-    discount_amount = VALUES(discount_amount),
-    total_count = VALUES(total_count),
-    issued_count = VALUES(issued_count),
-    status = VALUES(status),
-    expire_time = VALUES(expire_time);
+    tenant_id = new_row.tenant_id,
+    template_name = new_row.template_name,
+    coupon_type = new_row.coupon_type,
+    threshold_amount = new_row.threshold_amount,
+    discount_amount = new_row.discount_amount,
+    total_count = new_row.total_count,
+    issued_count = new_row.issued_count,
+    status = new_row.status,
+    expire_time = new_row.expire_time;
 
 INSERT INTO t_promotion (id, tenant_id, promotion_name, promotion_type, discount_value, start_time, end_time, status, member_only)
 VALUES
     (1, 1, '会员日 9 折', 1, 0.90, '2026-06-01 00:00:00', '2026-12-31 23:59:59', 1, 1),
     (2, 2, '轻食周末立减', 2, 8.00, '2026-06-01 00:00:00', '2026-12-31 23:59:59', 1, 0),
     (3, 3, '便利店夜场 95 折', 1, 0.95, '2026-06-01 00:00:00', '2026-12-31 23:59:59', 1, 0)
+AS new_row
 ON DUPLICATE KEY UPDATE
-    tenant_id = VALUES(tenant_id),
-    promotion_name = VALUES(promotion_name),
-    promotion_type = VALUES(promotion_type),
-    discount_value = VALUES(discount_value),
-    start_time = VALUES(start_time),
-    end_time = VALUES(end_time),
-    status = VALUES(status),
-    member_only = VALUES(member_only);
+    tenant_id = new_row.tenant_id,
+    promotion_name = new_row.promotion_name,
+    promotion_type = new_row.promotion_type,
+    discount_value = new_row.discount_value,
+    start_time = new_row.start_time,
+    end_time = new_row.end_time,
+    status = new_row.status,
+    member_only = new_row.member_only;
 
 INSERT INTO t_category (id, tenant_id, category_name, sort_order, status)
 VALUES
@@ -258,11 +272,12 @@ VALUES
     (2, 1, '零食', 2, 1),
     (3, 2, '轻食', 1, 1),
     (4, 3, '日用品', 1, 1)
+AS new_row
 ON DUPLICATE KEY UPDATE
-    tenant_id = VALUES(tenant_id),
-    category_name = VALUES(category_name),
-    sort_order = VALUES(sort_order),
-    status = VALUES(status);
+    tenant_id = new_row.tenant_id,
+    category_name = new_row.category_name,
+    sort_order = new_row.sort_order,
+    status = new_row.status;
 
 INSERT INTO t_product (id, tenant_id, category_id, product_name, barcode, price, cost_price, stock, image_url, status)
 VALUES
@@ -270,25 +285,27 @@ VALUES
     (2, 1, 2, '海盐薯片', '690100000002', 12.00, 6.00, 200, NULL, 1),
     (3, 2, 3, '鸡胸三明治', '690100000003', 28.00, 15.00, 80, NULL, 1),
     (4, 3, 4, '纸巾家庭装', '690100000004', 16.00, 8.00, 300, NULL, 1)
+AS new_row
 ON DUPLICATE KEY UPDATE
-    tenant_id = VALUES(tenant_id),
-    category_id = VALUES(category_id),
-    product_name = VALUES(product_name),
-    barcode = VALUES(barcode),
-    price = VALUES(price),
-    cost_price = VALUES(cost_price),
-    stock = VALUES(stock),
-    image_url = VALUES(image_url),
-    status = VALUES(status);
+    tenant_id = new_row.tenant_id,
+    category_id = new_row.category_id,
+    product_name = new_row.product_name,
+    barcode = new_row.barcode,
+    price = new_row.price,
+    cost_price = new_row.cost_price,
+    stock = new_row.stock,
+    image_url = new_row.image_url,
+    status = new_row.status;
 
 INSERT INTO t_store_setting (id, tenant_id, store_name, receipt_template, payment_config, store_notice)
 VALUES
     (1, 1, '演示商户门店', 'STANDARD', 'cash,wechat,alipay,member', '欢迎光临 CloudPOS 演示门店'),
     (2, 2, '轻食实验店', 'LIGHT', 'cash,wechat,alipay', '新品轻食已上线'),
     (3, 3, '便利旗舰店', 'CONVENIENCE', 'cash,wechat,alipay,member', '夜间购物满 39 元立减')
+AS new_row
 ON DUPLICATE KEY UPDATE
-    tenant_id = VALUES(tenant_id),
-    store_name = VALUES(store_name),
-    receipt_template = VALUES(receipt_template),
-    payment_config = VALUES(payment_config),
-    store_notice = VALUES(store_notice);
+    tenant_id = new_row.tenant_id,
+    store_name = new_row.store_name,
+    receipt_template = new_row.receipt_template,
+    payment_config = new_row.payment_config,
+    store_notice = new_row.store_notice;

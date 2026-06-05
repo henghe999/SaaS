@@ -30,14 +30,19 @@
         </div>
       </header>
       <section class="content-panel">
-        <RouterView />
+        <div v-if="routeError" class="route-error">
+          <h3>页面加载异常</h3>
+          <p>{{ routeError }}</p>
+          <el-button type="primary" plain @click="clearRouteError">重新显示当前页面</el-button>
+        </div>
+        <RouterView v-else />
       </section>
     </main>
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, onErrorCaptured, ref, watch } from "vue";
 import { useRoute, useRouter, RouterLink, RouterView } from "vue-router";
 import { PACKAGE_FEATURES } from "../constants/packageFeatures";
 import { useAuthStore } from "../stores/auth";
@@ -45,6 +50,7 @@ import { useAuthStore } from "../stores/auth";
 const auth = useAuthStore();
 const route = useRoute();
 const router = useRouter();
+const routeError = ref("");
 
 const merchantItems = [
   { to: "/merchant/dashboard", label: "商户总览", desc: "经营指标与看板", feature: PACKAGE_FEATURES.merchantDashboard },
@@ -88,6 +94,24 @@ const identityLabel = computed(() => {
   }
   return `${auth.packageName || "商户套餐"} / 租户 ${auth.tenantId}`;
 });
+
+watch(
+  () => route.fullPath,
+  () => {
+    routeError.value = "";
+  }
+);
+
+onErrorCaptured((error) => {
+  routeError.value = error instanceof Error && error.message
+    ? error.message
+    : "当前页面渲染失败，请先切换页面或重新显示。";
+  return false;
+});
+
+function clearRouteError() {
+  routeError.value = "";
+}
 
 function handleLogout() {
   auth.logout();
@@ -219,6 +243,25 @@ function handleLogout() {
 
 .content-panel {
   min-height: calc(100vh - 120px);
+}
+
+.route-error {
+  padding: 28px;
+  border-radius: 24px;
+  background: rgba(255, 255, 255, 0.86);
+  box-shadow: var(--shadow-soft);
+  border: 1px solid rgba(189, 68, 52, 0.18);
+}
+
+.route-error h3 {
+  margin: 0;
+  color: #bd4434;
+}
+
+.route-error p {
+  margin: 10px 0 20px;
+  color: var(--ink-soft);
+  line-height: 1.7;
 }
 
 @media (max-width: 960px) {

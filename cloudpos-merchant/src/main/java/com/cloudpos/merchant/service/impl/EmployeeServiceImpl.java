@@ -10,8 +10,11 @@ import com.cloudpos.framework.mapper.RoleMapper;
 import com.cloudpos.framework.mapper.UserMapper;
 import com.cloudpos.framework.mapper.UserRoleMapper;
 import com.cloudpos.merchant.dto.EmployeeSaveRequest;
+import com.cloudpos.merchant.entity.ShiftHandoverEntity;
+import com.cloudpos.merchant.mapper.ShiftHandoverMapper;
 import com.cloudpos.merchant.service.EmployeeService;
 import com.cloudpos.merchant.vo.EmployeeListItemResponse;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.stream.Collectors;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -27,15 +30,18 @@ public class EmployeeServiceImpl implements EmployeeService {
     private final UserMapper userMapper;
     private final RoleMapper roleMapper;
     private final UserRoleMapper userRoleMapper;
+    private final ShiftHandoverMapper shiftHandoverMapper;
     private final PasswordEncoder passwordEncoder;
 
     public EmployeeServiceImpl(UserMapper userMapper,
                                RoleMapper roleMapper,
                                UserRoleMapper userRoleMapper,
+                               ShiftHandoverMapper shiftHandoverMapper,
                                PasswordEncoder passwordEncoder) {
         this.userMapper = userMapper;
         this.roleMapper = roleMapper;
         this.userRoleMapper = userRoleMapper;
+        this.shiftHandoverMapper = shiftHandoverMapper;
         this.passwordEncoder = passwordEncoder;
     }
 
@@ -98,6 +104,16 @@ public class EmployeeServiceImpl implements EmployeeService {
         wrapper.eq(status != null, UserEntity::getStatus, status)
             .orderByDesc(UserEntity::getCreateTime);
         return userMapper.selectList(wrapper).stream().map(this::toResponse).collect(Collectors.toList());
+    }
+
+    @Override
+    public List<ShiftHandoverEntity> listRecentShifts(Long id) {
+        UserEntity user = loadCashierUser(id);
+        return shiftHandoverMapper.selectList(new LambdaQueryWrapper<ShiftHandoverEntity>()
+            .eq(ShiftHandoverEntity::getTenantId, user.getTenantId())
+            .eq(ShiftHandoverEntity::getCashierId, user.getId())
+            .ge(ShiftHandoverEntity::getStartedAt, LocalDateTime.now().minusDays(7))
+            .orderByDesc(ShiftHandoverEntity::getStartedAt));
     }
 
     private void validateUsernameUnique(String username, Long tenantId, Long excludeId) {

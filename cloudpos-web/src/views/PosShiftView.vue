@@ -193,7 +193,10 @@ function normalizeShift(item: Record<string, unknown>): ShiftItem {
 }
 
 function formatDateTime(value?: string) {
-  return value ? value.replace("T", " ") : "-";
+  if (!value) {
+    return "-";
+  }
+  return value.replace("T", " ").slice(0, 19);
 }
 </script>
 

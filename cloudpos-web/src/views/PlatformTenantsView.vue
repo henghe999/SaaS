@@ -6,7 +6,10 @@
           <h3>租户审核</h3>
           <p>超级管理员负责入驻审核、状态冻结恢复和套餐到期关注，确保租户生命周期与文档要求一致。</p>
         </div>
-        <el-button plain @click="loadData">刷新租户数据</el-button>
+        <div class="hero-actions">
+          <el-button type="primary" native-type="button" @click="openCreateDialog">新增租户</el-button>
+          <el-button plain native-type="button" @click="loadData">刷新租户数据</el-button>
+        </div>
       </div>
       <div class="hero-stats">
         <article class="hero-card">
@@ -46,7 +49,7 @@
             <el-option label="正常" :value="1" />
             <el-option label="冻结" :value="2" />
           </el-select>
-          <el-button type="primary" plain @click="loadData">查询</el-button>
+          <el-button type="primary" plain native-type="button" @click="loadData">查询</el-button>
         </div>
       </div>
 
@@ -86,16 +89,84 @@
         </el-table-column>
         <el-table-column label="操作" width="280" fixed="right">
           <template #default="{ row }">
-            <el-button v-if="row.status === 0" text type="primary" @click="openAuditDialog(row, 1)">通过</el-button>
-            <el-button v-if="row.status !== 2" text @click="openAuditDialog(row, 2)">冻结</el-button>
-            <el-button v-if="row.status === 2" text type="primary" @click="openAuditDialog(row, 1)">恢复</el-button>
-            <el-button text @click="openAuditDialog(row)">备注审核</el-button>
+            <el-button v-if="row.status === 0" text type="primary" native-type="button" @click.stop="openAuditDialog(row, 1)">通过</el-button>
+            <el-button v-if="row.status !== 2" text native-type="button" @click.stop="openAuditDialog(row, 2)">冻结</el-button>
+            <el-button v-if="row.status === 2" text type="primary" native-type="button" @click.stop="openAuditDialog(row, 1)">恢复</el-button>
+            <el-button text native-type="button" @click.stop="openAuditDialog(row)">备注审核</el-button>
           </template>
         </el-table-column>
       </el-table>
     </section>
 
-    <el-dialog v-model="dialogVisible" title="租户审核" width="560px">
+    <el-dialog v-model="createDialogVisible" title="新增租户" width="640px" destroy-on-close @closed="resetCreateDialog">
+      <el-form ref="createFormRef" :model="createForm" :rules="createRules" label-position="top">
+        <div class="form-grid">
+          <el-form-item label="租户名称" prop="tenantName">
+            <el-input v-model="createForm.tenantName" placeholder="例如：朝阳便利店" />
+          </el-form-item>
+          <el-form-item label="平台套餐" prop="packageDefinitionId">
+            <el-select v-model="createForm.packageDefinitionId" placeholder="选择已有套餐">
+              <el-option
+                v-for="item in enabledPackages"
+                :key="item.id"
+                :label="`${item.packageName} / ¥${formatMoney(item.packagePrice)}`"
+                :value="item.id"
+              />
+            </el-select>
+          </el-form-item>
+        </div>
+        <div class="form-grid">
+          <el-form-item label="联系人" prop="contactName">
+            <el-input v-model="createForm.contactName" placeholder="店长或负责人姓名" />
+          </el-form-item>
+          <el-form-item label="联系电话" prop="contactPhone">
+            <el-input v-model="createForm.contactPhone" placeholder="手机号" />
+          </el-form-item>
+        </div>
+        <div class="form-grid">
+          <el-form-item label="初始状态" prop="status">
+            <el-select v-model="createForm.status">
+              <el-option label="待审核" :value="0" />
+              <el-option label="正常" :value="1" />
+              <el-option label="冻结" :value="2" />
+            </el-select>
+          </el-form-item>
+          <el-form-item label="到期时间" prop="expireTime">
+            <el-date-picker
+              v-model="createForm.expireTime"
+              type="datetime"
+              value-format="YYYY-MM-DDTHH:mm:ss"
+              placeholder="选择套餐到期时间"
+            />
+          </el-form-item>
+        </div>
+        <el-form-item label="地址">
+          <el-input v-model="createForm.address" placeholder="可选，门店经营地址" />
+        </el-form-item>
+        <div class="form-grid">
+          <el-form-item label="默认管理员账号">
+            <el-input v-model="createForm.adminUsername" placeholder="默认 merchant_admin" />
+          </el-form-item>
+          <el-form-item label="默认管理员密码">
+            <el-input v-model="createForm.adminPassword" show-password placeholder="默认 Admin@123456" />
+          </el-form-item>
+        </div>
+        <el-form-item label="审核/运营备注">
+          <el-input
+            v-model="createForm.auditRemark"
+            type="textarea"
+            :rows="3"
+            placeholder="可填写开户来源、商务备注或审核说明"
+          />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button native-type="button" @click="closeCreateDialog">取消</el-button>
+        <el-button type="primary" native-type="button" :loading="creatingTenant" @click="submitCreateTenant">创建租户</el-button>
+      </template>
+    </el-dialog>
+
+    <el-dialog v-model="dialogVisible" title="租户审核" width="560px" destroy-on-close @closed="resetAuditDialog">
       <el-form ref="formRef" :model="auditForm" :rules="rules" label-position="top">
         <el-form-item label="目标状态" prop="status">
           <el-select v-model="auditForm.status">
@@ -114,8 +185,8 @@
         </el-form-item>
       </el-form>
       <template #footer>
-        <el-button @click="dialogVisible = false">取消</el-button>
-        <el-button type="primary" :loading="saving" @click="submitAudit">提交审核</el-button>
+        <el-button native-type="button" @click="closeAuditDialog">取消</el-button>
+        <el-button type="primary" native-type="button" :loading="saving" @click="submitAudit">提交审核</el-button>
       </template>
     </el-dialog>
   </div>
@@ -125,7 +196,7 @@
 import { computed, onMounted, ref } from "vue";
 import { ElMessage } from "element-plus";
 import type { FormInstance, FormRules } from "element-plus";
-import { auditTenant, fetchSubscriptions, fetchTenants } from "../api/cloudpos";
+import { auditTenant, createTenant, fetchPackageDefinitions, fetchSubscriptions, fetchTenants } from "../api/cloudpos";
 
 interface TenantItem {
   id: number;
@@ -149,27 +220,62 @@ interface SubscriptionItem {
   expireTime?: string;
 }
 
+interface PackageItem {
+  id: number;
+  packageName: string;
+  packagePrice: number;
+  status: number;
+}
+
 interface TenantAuditFormState {
   status: number;
   auditRemark: string;
 }
 
+interface TenantCreateFormState {
+  tenantName: string;
+  contactName: string;
+  contactPhone: string;
+  address: string;
+  status: number;
+  expireTime: string;
+  auditRemark: string;
+  packageDefinitionId: number | null;
+  adminUsername: string;
+  adminPassword: string;
+}
+
 const loading = ref(false);
 const saving = ref(false);
+const creatingTenant = ref(false);
 const keyword = ref("");
 const statusFilter = ref<number | "all">("all");
 const tenants = ref<TenantItem[]>([]);
 const subscriptions = ref<SubscriptionItem[]>([]);
+const packages = ref<PackageItem[]>([]);
+const enabledPackages = computed(() => packages.value.filter((item) => item.status === 1));
 const dialogVisible = ref(false);
+const createDialogVisible = ref(false);
 const currentTenantId = ref<number | null>(null);
 const formRef = ref<FormInstance>();
+const createFormRef = ref<FormInstance>();
 const auditForm = ref<TenantAuditFormState>({
   status: 1,
   auditRemark: ""
 });
+const createForm = ref<TenantCreateFormState>(createTenantFormState());
 
 const rules: FormRules<TenantAuditFormState> = {
   status: [{ required: true, message: "请选择审核结果", trigger: "change" }]
+};
+
+const createRules: FormRules<TenantCreateFormState> = {
+  tenantName: [{ required: true, message: "请输入租户名称", trigger: "blur" }],
+  contactName: [{ required: true, message: "请输入联系人", trigger: "blur" }],
+  contactPhone: [{ required: true, message: "请输入联系电话", trigger: "blur" }],
+  status: [{ required: true, message: "请选择初始状态", trigger: "change" }],
+  expireTime: [{ required: true, message: "请选择到期时间", trigger: "change" }],
+  packageDefinitionId: [{ required: true, message: "请选择平台套餐", trigger: "change" }]
 };
 
 const subscriptionMap = computed(() => {
@@ -191,12 +297,13 @@ onMounted(() => {
 async function loadData() {
   loading.value = true;
   try {
-    const [tenantData, subscriptionData] = await Promise.all([
+    const [tenantData, subscriptionData, packageData] = await Promise.all([
       fetchTenants({
         keyword: keyword.value || undefined,
         status: statusFilter.value === "all" ? undefined : statusFilter.value
       }),
-      fetchSubscriptions()
+      fetchSubscriptions(),
+      fetchPackageDefinitions()
     ]);
     tenants.value = Array.isArray(tenantData)
       ? tenantData.map((item: Record<string, unknown>) => ({
@@ -222,6 +329,14 @@ async function loadData() {
           expireTime: item.expireTime ? String(item.expireTime) : ""
         }))
       : [];
+    packages.value = Array.isArray(packageData)
+      ? packageData.map((item: Record<string, unknown>) => ({
+          id: Number(item.id ?? 0),
+          packageName: String(item.packageName ?? ""),
+          packagePrice: Number(item.packagePrice ?? 0),
+          status: Number(item.status ?? 0)
+        }))
+      : [];
   } catch {
     ElMessage.error("租户数据加载失败，请确认平台端服务可用。");
   } finally {
@@ -238,7 +353,66 @@ function openAuditDialog(item: TenantItem, targetStatus?: number) {
   dialogVisible.value = true;
 }
 
+function openCreateDialog() {
+  createForm.value = createTenantFormState();
+  createDialogVisible.value = true;
+}
+
+function closeCreateDialog() {
+  createDialogVisible.value = false;
+}
+
+function resetCreateDialog() {
+  if (!creatingTenant.value) {
+    createForm.value = createTenantFormState();
+  }
+}
+
+async function submitCreateTenant() {
+  if (creatingTenant.value) {
+    return;
+  }
+  const currentForm = createFormRef.value;
+  if (!currentForm) {
+    return;
+  }
+  const valid = await currentForm.validate().catch(() => false);
+  if (!valid) {
+    return;
+  }
+
+  creatingTenant.value = true;
+  try {
+    await createTenant({ ...createForm.value });
+    ElMessage.success("租户已创建，并已初始化套餐和默认管理员账号。");
+    await loadData();
+    closeCreateDialog();
+  } catch (error) {
+    ElMessage.error(error instanceof Error && error.message ? error.message : "租户创建失败，请检查套餐和账号配置。");
+  } finally {
+    creatingTenant.value = false;
+  }
+}
+
+function closeAuditDialog() {
+  dialogVisible.value = false;
+}
+
+function resetAuditDialog() {
+  if (saving.value) {
+    return;
+  }
+  currentTenantId.value = null;
+  auditForm.value = {
+    status: 1,
+    auditRemark: ""
+  };
+}
+
 async function submitAudit() {
+  if (saving.value) {
+    return;
+  }
   const currentForm = formRef.value;
   if (!currentForm || currentTenantId.value == null) {
     return;
@@ -252,9 +426,8 @@ async function submitAudit() {
   try {
     await auditTenant(currentTenantId.value, { ...auditForm.value });
     ElMessage.success("租户审核结果已提交。");
-    dialogVisible.value = false;
-    currentTenantId.value = null;
     await loadData();
+    closeAuditDialog();
   } catch {
     ElMessage.error("租户审核失败，请检查权限或后端参数校验。");
   } finally {
@@ -287,7 +460,7 @@ function subscriptionLabel(tenantId: number) {
   if (!subscription) {
     return "未订阅套餐";
   }
-  return `${subscription.packageName} / ¥${subscription.subscriptionPrice.toFixed(2)}`;
+  return `${subscription.packageName || "未命名套餐"} / ¥${formatMoney(subscription.subscriptionPrice)}`;
 }
 
 function subscriptionExpireText(tenantId: number) {
@@ -299,7 +472,47 @@ function subscriptionExpireText(tenantId: number) {
 }
 
 function formatDateTime(value?: string) {
-  return value ? value.replace("T", " ") : "-";
+  if (!value) {
+    return "-";
+  }
+  return String(value).replace("T", " ").slice(0, 19);
+}
+
+function formatMoney(value: unknown) {
+  const amount = Number(value);
+  return Number.isFinite(amount) ? amount.toFixed(2) : "0.00";
+}
+
+function createTenantFormState(): TenantCreateFormState {
+  return {
+    tenantName: "",
+    contactName: "",
+    contactPhone: "",
+    address: "",
+    status: 1,
+    expireTime: defaultDateTime(365),
+    auditRemark: "",
+    packageDefinitionId: enabledPackages.value[0]?.id ?? null,
+    adminUsername: "merchant_admin",
+    adminPassword: "Admin@123456"
+  };
+}
+
+function defaultDateTime(daysToAdd: number) {
+  const date = new Date();
+  date.setDate(date.getDate() + daysToAdd);
+  date.setSeconds(0, 0);
+  return formatDateToInput(date);
+}
+
+function formatDateToInput(date: Date) {
+  const year = date.getFullYear();
+  const month = `${date.getMonth() + 1}`.padStart(2, "0");
+  const day = `${date.getDate()}`.padStart(2, "0");
+  const hours = `${date.getHours()}`.padStart(2, "0");
+  const minutes = `${date.getMinutes()}`.padStart(2, "0");
+  const seconds = `${date.getSeconds()}`.padStart(2, "0");
+  return `${year}-${month}-${day}T${hours}:${minutes}:${seconds}`;
 }
 </script>
 
@@ -323,6 +536,7 @@ function formatDateTime(value?: string) {
 }
 
 .hero-copy,
+.hero-actions,
 .panel-head {
   display: flex;
   justify-content: space-between;
@@ -381,13 +595,20 @@ function formatDateTime(value?: string) {
   align-items: center;
 }
 
+.form-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
 @media (max-width: 1100px) {
   .hero-copy,
   .panel-head {
     flex-direction: column;
   }
 
-  .panel-actions {
+  .panel-actions,
+  .form-grid {
     grid-template-columns: 1fr;
   }
 }

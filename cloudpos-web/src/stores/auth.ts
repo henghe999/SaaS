@@ -37,9 +37,13 @@ export function resolveHomePath(roleCode: AppRoleCode, featureCodes: PackageFeat
     case "platform_admin":
       return "/platform/dashboard";
     case "cashier":
-      return featureCodes.includes(PACKAGE_FEATURES.posCheckout)
-        ? "/pos/checkout"
-        : "/pos/shift";
+      if (featureCodes.includes(PACKAGE_FEATURES.posCheckout)) {
+        return "/pos/checkout";
+      }
+      if (featureCodes.includes(PACKAGE_FEATURES.posShift)) {
+        return "/pos/shift";
+      }
+      return "/access-limited";
     case "merchant_admin":
       if (featureCodes.includes(PACKAGE_FEATURES.merchantDashboard)) {
         return "/merchant/dashboard";
@@ -62,7 +66,10 @@ export function resolveHomePath(roleCode: AppRoleCode, featureCodes: PackageFeat
       if (featureCodes.includes(PACKAGE_FEATURES.reportView)) {
         return "/merchant/reports";
       }
-      return "/merchant/settings";
+      if (featureCodes.includes(PACKAGE_FEATURES.storeSetting)) {
+        return "/merchant/settings";
+      }
+      return "/access-limited";
     default:
       return "/login";
   }

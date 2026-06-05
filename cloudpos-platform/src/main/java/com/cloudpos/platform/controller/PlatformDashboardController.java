@@ -12,7 +12,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * Platform dashboard API.
+// * Platform dashboard API.
  */
 @Api(tags = "平台总览")
 @RestController

@@ -83,7 +83,7 @@
             placeholder="可选，满足门槛时由后端核算"
           >
             <el-option
-              v-for="coupon in coupons"
+              v-for="coupon in eligibleCoupons"
               :key="coupon.couponId"
               :label="`${coupon.templateName} / 满${coupon.thresholdAmount}减${coupon.discountAmount}`"
               :value="coupon.couponId"
@@ -276,6 +276,7 @@ const categoryTabs = computed(() => [
 ]);
 
 const selectedMember = computed(() => members.value.find((item) => item.id === selectedMemberId.value) ?? null);
+const eligibleCoupons = computed(() => coupons.value.filter((item) => isCouponEligible(item)));
 
 const filteredProducts = computed(() =>
   products.value.filter((item) => {
@@ -329,13 +330,11 @@ watch(selectedMemberId, async (memberId) => {
   }
   try {
     const data = await fetchMemberCoupons(memberId, 1);
-    coupons.value = data.map((item: any) => ({
-      ...item,
-      thresholdAmount: Number(item.thresholdAmount ?? 0),
-      discountAmount: Number(item.discountAmount ?? 0)
-    }));
+    coupons.value = normalizeCoupons(data);
+    syncSelectedCouponEligibility();
   } catch {
-    ElMessage.warning("会员优惠券加载失败，当前订单将不使用优惠券。");
+    coupons.value = [];
+    selectedCouponId.value = null;
   } finally {
     void refreshPreview();
   }
@@ -351,10 +350,36 @@ watch(payType, (value) => {
 watch(
   [cartItems, selectedCouponId, discountAmount],
   () => {
+    syncSelectedCouponEligibility();
     void refreshPreview();
   },
   { deep: true }
 );
+
+function normalizeCoupons(data: any): CouponItem[] {
+  return Array.isArray(data)
+    ? data.map((item: any) => ({
+        ...item,
+        couponId: Number(item.couponId ?? 0),
+        thresholdAmount: Number(item.thresholdAmount ?? 0),
+        discountAmount: Number(item.discountAmount ?? 0)
+      }))
+    : [];
+}
+
+function isCouponEligible(coupon: CouponItem) {
+  return Number(totalAmount.value) >= Number(coupon.thresholdAmount ?? 0);
+}
+
+function syncSelectedCouponEligibility() {
+  if (!selectedCouponId.value) {
+    return;
+  }
+  const stillEligible = eligibleCoupons.value.some((item) => item.couponId === selectedCouponId.value);
+  if (!stillEligible) {
+    selectedCouponId.value = null;
+  }
+}
 
 function addToCart(product: ProductItem) {
   const existing = cartItems.value.find((item) => item.id === product.id);
@@ -467,6 +492,7 @@ async function submitOrder() {
   }
   submitting.value = true;
   try {
+    syncSelectedCouponEligibility();
     const orderItems = cartItems.value.map((item) => ({
       productId: item.id,
       quantity: item.quantity
@@ -495,8 +521,10 @@ async function submitOrder() {
         ElMessage.warning("会员余额已按本单更新，后台校准会员数据失败，可稍后刷新 POS。");
       });
     }
-  } catch {
-    ElMessage.error("订单创建失败，请检查库存、权限和后端服务状态。");
+  } catch (error) {
+    ElMessage.error(error instanceof Error && error.message
+      ? error.message
+      : "订单创建失败，请检查库存、权限和后端服务状态。");
   } finally {
     submitting.value = false;
   }

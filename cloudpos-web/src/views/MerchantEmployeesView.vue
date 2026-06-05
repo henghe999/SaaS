@@ -59,9 +59,10 @@
         <el-table-column label="创建时间" min-width="180">
           <template #default="{ row }">{{ formatDateTime(row.createTime) }}</template>
         </el-table-column>
-        <el-table-column label="操作" width="220" fixed="right">
+        <el-table-column label="操作" width="300" fixed="right">
           <template #default="{ row }">
             <el-button text @click="openDialog(row)">编辑</el-button>
+            <el-button text type="primary" @click="openShiftDialog(row)">班次记录</el-button>
             <el-button text @click="toggleStatus(row)">
               {{ row.status === 1 ? "停用" : "启用" }}
             </el-button>
@@ -103,6 +104,37 @@
         </el-button>
       </template>
     </el-dialog>
+
+    <el-dialog v-model="shiftDialogVisible" :title="`${shiftDialogEmployeeName} 的近一周班次`" width="960px">
+      <el-table v-loading="loadingShifts" :data="employeeShifts" stripe row-key="id">
+        <el-table-column prop="shiftNo" label="班次号" min-width="190" />
+        <el-table-column label="开始时间" min-width="170">
+          <template #default="{ row }">{{ formatDateTime(row.startedAt) }}</template>
+        </el-table-column>
+        <el-table-column label="结束时间" min-width="170">
+          <template #default="{ row }">{{ formatDateTime(row.endedAt) }}</template>
+        </el-table-column>
+        <el-table-column label="订单数" width="90">
+          <template #default="{ row }">{{ row.orderCount }}</template>
+        </el-table-column>
+        <el-table-column label="营业额" width="120">
+          <template #default="{ row }">¥ {{ row.totalAmount.toFixed(2) }}</template>
+        </el-table-column>
+        <el-table-column label="状态" width="100">
+          <template #default="{ row }">
+            <el-tag :type="row.status === 1 ? 'success' : 'warning'">
+              {{ row.status === 1 ? "已交班" : "进行中" }}
+            </el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column label="交班备注" min-width="220">
+          <template #default="{ row }">{{ row.remark || "无备注" }}</template>
+        </el-table-column>
+      </el-table>
+      <div v-if="!loadingShifts && employeeShifts.length === 0" class="empty-shifts">
+        该员工近一周暂无班次记录。
+      </div>
+    </el-dialog>
   </div>
 </template>
 
@@ -110,7 +142,7 @@
 import { computed, onMounted, ref } from "vue";
 import { ElMessage } from "element-plus";
 import type { FormInstance, FormRules } from "element-plus";
-import { createEmployee, fetchEmployees, updateEmployee } from "../api/cloudpos";
+import { createEmployee, fetchEmployeeShifts, fetchEmployees, updateEmployee } from "../api/cloudpos";
 
 interface EmployeeItem {
   id: number;
@@ -132,13 +164,28 @@ interface EmployeeFormState {
   status: number;
 }
 
+interface EmployeeShiftItem {
+  id: number;
+  shiftNo: string;
+  startedAt?: string;
+  endedAt?: string;
+  orderCount: number;
+  totalAmount: number;
+  status: number;
+  remark: string;
+}
+
 const loading = ref(false);
 const saving = ref(false);
 const keyword = ref("");
 const statusFilter = ref<number | "all">("all");
 const employees = ref<EmployeeItem[]>([]);
+const employeeShifts = ref<EmployeeShiftItem[]>([]);
 const dialogVisible = ref(false);
+const shiftDialogVisible = ref(false);
 const editingEmployeeId = ref<number | null>(null);
+const loadingShifts = ref(false);
+const shiftDialogEmployeeName = ref("");
 const formRef = ref<FormInstance>();
 const form = ref<EmployeeFormState>(createFormState());
 
@@ -258,6 +305,21 @@ async function resetPassword(item: EmployeeItem) {
   }
 }
 
+async function openShiftDialog(item: EmployeeItem) {
+  shiftDialogEmployeeName.value = item.nickname || item.username;
+  shiftDialogVisible.value = true;
+  loadingShifts.value = true;
+  employeeShifts.value = [];
+  try {
+    const data = await fetchEmployeeShifts(item.id);
+    employeeShifts.value = Array.isArray(data) ? data.map(normalizeShift) : [];
+  } catch {
+    ElMessage.error("班次记录加载失败，请确认员工管理权限和后端服务。");
+  } finally {
+    loadingShifts.value = false;
+  }
+}
+
 function createFormState(): EmployeeFormState {
   return {
     username: "",
@@ -269,7 +331,23 @@ function createFormState(): EmployeeFormState {
 }
 
 function formatDateTime(value?: string) {
-  return value ? value.replace("T", " ") : "-";
+  if (!value) {
+    return "-";
+  }
+  return value.replace("T", " ").slice(0, 19);
+}
+
+function normalizeShift(item: Record<string, unknown>): EmployeeShiftItem {
+  return {
+    id: Number(item.id ?? 0),
+    shiftNo: String(item.shiftNo ?? ""),
+    startedAt: item.startedAt ? String(item.startedAt) : "",
+    endedAt: item.endedAt ? String(item.endedAt) : "",
+    orderCount: Number(item.orderCount ?? 0),
+    totalAmount: Number(item.totalAmount ?? 0),
+    status: Number(item.status ?? 0),
+    remark: item.remark ? String(item.remark) : ""
+  };
 }
 </script>
 
@@ -345,6 +423,12 @@ function formatDateTime(value?: string) {
 .form-grid {
   display: grid;
   gap: 12px;
+}
+
+.empty-shifts {
+  padding: 22px 0 4px;
+  text-align: center;
+  color: var(--ink-soft);
 }
 
 .panel-actions {

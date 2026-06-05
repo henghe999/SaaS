@@ -215,6 +215,9 @@
           </div>
         </div>
         <div v-if="!selectedMember" class="empty-box">选择会员后展示已领取优惠券。</div>
+        <div v-else-if="!loadingMemberCoupons && memberCoupons.length === 0" class="empty-box">
+          该会员暂无优惠券，可从优惠券模板中发放。
+        </div>
         <el-table v-else v-loading="loadingMemberCoupons" :data="memberCoupons" stripe row-key="couponId">
           <el-table-column prop="templateName" label="模板" min-width="160" />
           <el-table-column label="门槛" min-width="110">
@@ -598,17 +601,23 @@ watch(selectedMemberId, async (memberId) => {
   loadingMemberCoupons.value = true;
   try {
     const data = await fetchMemberCoupons(memberId);
-    memberCoupons.value = data.map((item: any) => ({
-      ...item,
-      thresholdAmount: Number(item.thresholdAmount ?? 0),
-      discountAmount: Number(item.discountAmount ?? 0)
-    }));
+    memberCoupons.value = normalizeMemberCoupons(data);
   } catch {
-    ElMessage.error("会员优惠券加载失败，请检查商户端接口和登录权限。");
+    memberCoupons.value = [];
   } finally {
     loadingMemberCoupons.value = false;
   }
 });
+
+function normalizeMemberCoupons(data: any) {
+  return Array.isArray(data)
+    ? data.map((item: any) => ({
+      ...item,
+      thresholdAmount: Number(item.thresholdAmount ?? 0),
+      discountAmount: Number(item.discountAmount ?? 0)
+    }))
+    : [];
+}
 
 async function loadCouponTemplates() {
   loadingCoupons.value = true;
@@ -929,11 +938,9 @@ async function loadMemberCouponsIfNeeded() {
   loadingMemberCoupons.value = true;
   try {
     const data = await fetchMemberCoupons(selectedMemberId.value);
-    memberCoupons.value = data.map((item: any) => ({
-      ...item,
-      thresholdAmount: Number(item.thresholdAmount ?? 0),
-      discountAmount: Number(item.discountAmount ?? 0)
-    }));
+    memberCoupons.value = normalizeMemberCoupons(data);
+  } catch {
+    memberCoupons.value = [];
   } finally {
     loadingMemberCoupons.value = false;
   }

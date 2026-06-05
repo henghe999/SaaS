@@ -3,7 +3,6 @@
     <section class="module-intro">
       <h3>{{ route.meta.title }}</h3>
       <p>{{ route.meta.caption }}</p>
-      <code v-if="route.meta.endpoint">{{ route.meta.endpoint }}</code>
       <div v-if="hasActions" class="module-actions">
         <input
           v-if="route.meta.importEndpoint"

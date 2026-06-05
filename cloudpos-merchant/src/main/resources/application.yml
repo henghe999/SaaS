@@ -9,10 +9,6 @@ spring:
     url: jdbc:mysql://localhost:3306/cloudpos?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai
     username: root
     password: 204039814.cn
-  redis:
-    host: localhost
-    port: 6379
-
 mybatis-plus:
   configuration:
     map-underscore-to-camel-case: true

@@ -102,7 +102,7 @@ public class CouponTemplateController {
      */
     @ApiOperation("查询会员优惠券列表")
     @GetMapping("/member/{memberId}/list")
-    @PreAuthorize("hasAuthority('coupon:view')")
+    @PreAuthorize("hasAnyAuthority('coupon:view','order:create')")
     @RequirePackageFeature(anyOf = {
         PackageFeatureCodes.MARKETING_MANAGEMENT,
         PackageFeatureCodes.POS_CHECKOUT

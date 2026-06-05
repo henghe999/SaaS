@@ -1,6 +1,7 @@
 package com.cloudpos.framework.mapper;
 
 import java.util.List;
+import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
@@ -26,4 +27,19 @@ public interface PermissionMapper {
         "LIMIT 1"
     })
     String getPrimaryRoleCodeByUserId(@Param("userId") Long userId);
+
+    @Select({
+        "<script>",
+        "SELECT id",
+        "FROM t_permission",
+        "WHERE permission_code IN",
+        "<foreach collection='codes' item='code' open='(' separator=',' close=')'>",
+        "  #{code}",
+        "</foreach>",
+        "</script>"
+    })
+    List<Long> listPermissionIdsByCodes(@Param("codes") List<String> codes);
+
+    @Insert("INSERT IGNORE INTO t_role_permission (role_id, permission_id) VALUES (#{roleId}, #{permissionId})")
+    void insertRolePermission(@Param("roleId") Long roleId, @Param("permissionId") Long permissionId);
 }

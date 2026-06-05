@@ -10,6 +10,7 @@ public enum ResultCode {
     UNAUTHORIZED(401, "unauthorized"),
     FORBIDDEN(403, "forbidden"),
     NOT_FOUND(404, "not found"),
+    METHOD_NOT_ALLOWED(405, "method not allowed"),
     SERVER_ERROR(500, "server error");
 
     private final int code;

@@ -12,6 +12,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.validation.BindException;
+import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -83,6 +84,21 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(AccessDeniedException.class)
     public ResponseEntity<Result<Void>> handleAccessDeniedException(AccessDeniedException exception) {
         return buildResponse(HttpStatus.FORBIDDEN, ResultCode.FORBIDDEN.getCode(), ResultCode.FORBIDDEN.getMessage());
+    }
+
+    /**
+     * Handles requests that target an existing endpoint with an unsupported HTTP method.
+     *
+     * @param exception method mismatch exception
+     * @return wrapped method-not-allowed result
+     */
+    @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
+    public ResponseEntity<Result<Void>> handleMethodNotSupportedException(HttpRequestMethodNotSupportedException exception) {
+        return buildResponse(
+            HttpStatus.METHOD_NOT_ALLOWED,
+            ResultCode.METHOD_NOT_ALLOWED.getCode(),
+            ResultCode.METHOD_NOT_ALLOWED.getMessage()
+        );
     }
 
     /**
