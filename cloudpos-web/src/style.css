@@ -34,3 +34,81 @@ a {
 #app {
   min-height: 100vh;
 }
+
+.aligned-table .el-table__header .cell,
+.aligned-table .el-table__body .cell {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 32px;
+  line-height: 1.35;
+  font-style: normal;
+}
+
+.aligned-table .el-table__header-wrapper th.el-table__cell,
+.aligned-table .el-table__body-wrapper td.el-table__cell {
+  vertical-align: middle;
+}
+
+.aligned-table .el-table__body-wrapper td.el-table__cell {
+  padding-top: 7px;
+  padding-bottom: 7px;
+}
+
+.aligned-table .el-table__cell.is-center .cell {
+  justify-content: center;
+}
+
+.aligned-table .el-table__cell.is-right .cell {
+  justify-content: flex-end;
+}
+
+.aligned-table .el-tag {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 42px;
+  height: 24px;
+  line-height: 1;
+  vertical-align: middle;
+  font-style: normal;
+  flex: 0 0 auto;
+}
+
+.aligned-table .el-tag .el-tag__content {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 1em;
+  line-height: 1;
+  font-style: normal;
+}
+
+.table-actions {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-start;
+  flex-wrap: nowrap;
+  gap: 10px;
+  min-height: 32px;
+  white-space: nowrap;
+}
+
+.table-actions--right {
+  justify-content: flex-end;
+}
+
+.table-actions .el-button {
+  margin-left: 0;
+  height: 24px;
+  padding: 0;
+  line-height: 24px;
+  font-style: normal;
+}
+
+.table-actions .el-button > span {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  line-height: 24px;
+}

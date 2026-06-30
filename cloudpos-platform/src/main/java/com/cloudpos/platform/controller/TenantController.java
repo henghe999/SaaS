@@ -13,6 +13,7 @@ import java.util.List;
 import javax.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -112,5 +113,19 @@ public class TenantController {
     @PreAuthorize("hasAuthority('tenant:audit')")
     public Result<TenantEntity> audit(@PathVariable Long id, @Valid @RequestBody TenantAuditRequest request) {
         return Result.success(tenantService.audit(id, request, SecurityUtils.getLoginUser().getUserId()));
+    }
+
+    /**
+     * Permanently deletes a frozen tenant and all tenant-scoped business data.
+     *
+     * @param id tenant identifier
+     * @return empty result
+     */
+    @ApiOperation("删除租户")
+    @DeleteMapping("/{id}")
+    @PreAuthorize("hasAuthority('tenant:delete') or hasAuthority('tenant:audit')")
+    public Result<Void> delete(@PathVariable Long id) {
+        tenantService.deleteTenant(id);
+        return Result.success();
     }
 }

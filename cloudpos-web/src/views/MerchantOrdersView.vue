@@ -6,7 +6,10 @@
           <h3>订单中心</h3>
           <p>查询 POS 收银订单，核对支付方式、实付金额、优惠金额和商品明细。</p>
         </div>
-        <el-button plain @click="loadOrders">刷新订单</el-button>
+        <div class="hero-actions">
+          <el-button plain :loading="exporting" @click="handleExport">导出订单</el-button>
+          <el-button plain @click="loadOrders">刷新订单</el-button>
+        </div>
       </div>
       <div class="hero-stats">
         <article class="hero-card">
@@ -36,7 +39,7 @@
       <div class="panel-head">
         <div>
           <h4>订单查询</h4>
-          <p>输入订单号可进行模糊查询，也可以按订单状态筛选。</p>
+          <p>支持按订单号、状态、支付方式、时间、会员和收银员账号筛选。</p>
         </div>
         <div class="panel-actions">
           <el-input v-model="filters.orderNo" clearable placeholder="输入订单号" @keyup.enter="loadOrders" />
@@ -45,22 +48,33 @@
             <el-option label="已支付" :value="1" />
             <el-option label="已退款" :value="2" />
           </el-select>
+          <el-select v-model="filters.payType" placeholder="支付方式">
+            <el-option label="全部方式" value="all" />
+            <el-option label="现金" :value="1" />
+            <el-option label="微信" :value="2" />
+            <el-option label="支付宝" :value="3" />
+            <el-option label="会员余额" :value="4" />
+          </el-select>
+          <el-date-picker v-model="filters.startDate" type="date" value-format="YYYY-MM-DD" placeholder="开始日期" />
+          <el-date-picker v-model="filters.endDate" type="date" value-format="YYYY-MM-DD" placeholder="结束日期" />
+          <el-input v-model="filters.memberKeyword" clearable placeholder="会员姓名/手机号" @keyup.enter="loadOrders" />
+          <el-input v-model="filters.cashierKeyword" clearable placeholder="收银员账号" @keyup.enter="loadOrders" />
           <el-button type="primary" @click="loadOrders">查询</el-button>
         </div>
       </div>
 
-      <el-table v-loading="loading" :data="orders" stripe row-key="id">
+      <el-table v-loading="loading" :data="orders" stripe row-key="id" class="aligned-table">
         <el-table-column prop="orderNo" label="订单号" min-width="190" />
-        <el-table-column label="会员" min-width="100">
-          <template #default="{ row }">{{ row.memberId ? `#${row.memberId}` : "散客" }}</template>
+        <el-table-column label="会员" min-width="130">
+          <template #default="{ row }">{{ memberText(row) }}</template>
         </el-table-column>
-        <el-table-column label="原价" min-width="110">
+        <el-table-column label="原价" min-width="110" align="right">
           <template #default="{ row }">¥ {{ formatMoney(row.totalAmount) }}</template>
         </el-table-column>
-        <el-table-column label="优惠" min-width="110">
+        <el-table-column label="优惠" min-width="110" align="right">
           <template #default="{ row }">¥ {{ formatMoney(row.discountAmount) }}</template>
         </el-table-column>
-        <el-table-column label="实付" min-width="120">
+        <el-table-column label="实付" min-width="120" align="right">
           <template #default="{ row }">
             <strong class="amount">¥ {{ formatMoney(row.payAmount) }}</strong>
           </template>
@@ -68,19 +82,24 @@
         <el-table-column label="支付方式" min-width="120">
           <template #default="{ row }">{{ payTypeText(row.payType) }}</template>
         </el-table-column>
-        <el-table-column label="状态" min-width="110">
+        <el-table-column label="状态" min-width="110" align="center">
           <template #default="{ row }">
-            <el-tag :type="orderStatusTag(row.status)">{{ orderStatusText(row.status) }}</el-tag>
+            <el-tag class="order-status-tag" :type="orderStatusTag(row.status)">{{ orderStatusText(row.status) }}</el-tag>
           </template>
         </el-table-column>
         <el-table-column label="下单时间" min-width="180">
           <template #default="{ row }">{{ formatDateTime(row.createTime) }}</template>
         </el-table-column>
-        <el-table-column label="操作" width="120" fixed="right">
+        <el-table-column label="操作" width="190" fixed="right" align="right">
           <template #default="{ row }">
-            <el-button text type="primary" :loading="detailLoadingId === row.id" @click="openDetail(row.id)">
-              查看详情
-            </el-button>
+            <div class="table-actions table-actions--right">
+              <el-button text type="primary" :loading="detailLoadingId === row.id" @click="openDetail(row.id)">
+                查看详情
+              </el-button>
+              <el-button text type="danger" :disabled="row.status !== 1" @click="openRefundDialog(row)">
+                退款
+              </el-button>
+            </div>
           </template>
         </el-table-column>
       </el-table>
@@ -90,11 +109,11 @@
       <div v-if="selectedDetail" class="detail-layout">
         <section class="detail-card">
           <div class="detail-card__head">
-            <div>
+            <div class="detail-order-title">
               <span>订单号</span>
               <strong>{{ selectedDetail.order.orderNo }}</strong>
             </div>
-            <el-tag :type="orderStatusTag(selectedDetail.order.status)">
+            <el-tag class="order-status-tag detail-status-tag" :type="orderStatusTag(selectedDetail.order.status)">
               {{ orderStatusText(selectedDetail.order.status) }}
             </el-tag>
           </div>
@@ -121,13 +140,20 @@
 
         <section class="detail-card">
           <h4>商品明细</h4>
-          <el-table :data="selectedDetail.items" stripe row-key="id">
-            <el-table-column prop="productName" label="商品" min-width="180" />
+          <el-table :data="selectedDetail.items" stripe row-key="id" class="aligned-table">
+            <el-table-column label="商品/规格" min-width="220">
+              <template #default="{ row }">
+                <div class="stacked-cell">
+                  <strong>{{ row.productName }}</strong>
+                  <span>{{ row.skuName || "默认规格" }}</span>
+                </div>
+              </template>
+            </el-table-column>
             <el-table-column label="单价" width="110">
               <template #default="{ row }">¥ {{ formatMoney(row.price) }}</template>
             </el-table-column>
-            <el-table-column prop="quantity" label="数量" width="90" />
-            <el-table-column label="小计" width="120">
+            <el-table-column prop="quantity" label="数量" width="90" align="center" />
+            <el-table-column label="小计" width="120" align="right">
               <template #default="{ row }">¥ {{ formatMoney(row.subtotalAmount) }}</template>
             </el-table-column>
           </el-table>
@@ -135,13 +161,32 @@
       </div>
       <div v-else class="empty-box">订单详情加载中。</div>
     </el-dialog>
+
+    <el-dialog v-model="refundVisible" title="订单退款" width="460px">
+      <div v-if="refundTarget" class="refund-box">
+        <p>订单号：{{ refundTarget.orderNo }}</p>
+        <p>实付金额：¥ {{ formatMoney(refundTarget.payAmount) }}</p>
+        <el-form label-position="top">
+          <el-form-item label="退款金额">
+            <el-input-number v-model="refundForm.refundAmount" :min="0.01" :max="refundTarget.payAmount" :precision="2" />
+          </el-form-item>
+          <el-form-item label="退款原因">
+            <el-input v-model="refundForm.reason" type="textarea" :rows="3" placeholder="请输入退款原因" />
+          </el-form-item>
+        </el-form>
+      </div>
+      <template #footer>
+        <el-button @click="refundVisible = false">取消</el-button>
+        <el-button type="danger" :loading="refunding" @click="submitRefund">确认退款</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
 <script setup lang="ts">
 import { computed, onMounted, ref } from "vue";
 import { ElMessage } from "element-plus";
-import { fetchOrderDetail, fetchOrders } from "../api/cloudpos";
+import { exportOrders, fetchOrderDetail, fetchOrders, refundOrder, type OrderQueryParams } from "../api/cloudpos";
 
 interface OrderItem {
   id: number;
@@ -150,6 +195,8 @@ interface OrderItem {
   cashierUsername?: string;
   cashierAccount?: string;
   memberId?: number | null;
+  memberName?: string;
+  memberPhone?: string;
   totalAmount: number;
   discountAmount: number;
   payAmount: number;
@@ -161,6 +208,9 @@ interface OrderItem {
 interface OrderProductItem {
   id: number;
   productId: number;
+  skuId?: number;
+  skuCode?: string;
+  skuName?: string;
   productName: string;
   price: number;
   quantity: number;
@@ -185,11 +235,29 @@ interface OrderDetail {
 const loading = ref(false);
 const detailLoadingId = ref<number | null>(null);
 const detailVisible = ref(false);
+const refundVisible = ref(false);
+const refunding = ref(false);
+const exporting = ref(false);
 const orders = ref<OrderItem[]>([]);
 const selectedDetail = ref<OrderDetail | null>(null);
-const filters = ref<{ orderNo: string; status: number | "all" }>({
+const refundTarget = ref<OrderItem | null>(null);
+const refundForm = ref({ refundAmount: 0, reason: "" });
+const filters = ref<{
+  orderNo: string;
+  status: number | "all";
+  payType: number | "all";
+  startDate: string;
+  endDate: string;
+  memberKeyword: string;
+  cashierKeyword: string;
+}>({
   orderNo: "",
-  status: "all"
+  status: "all",
+  payType: "all",
+  startDate: "",
+  endDate: "",
+  memberKeyword: "",
+  cashierKeyword: ""
 });
 
 const totalPaidAmount = computed(() => orders.value.reduce((sum, item) => sum + Number(item.payAmount ?? 0), 0));
@@ -205,7 +273,12 @@ async function loadOrders() {
   try {
     const data = await fetchOrders({
       orderNo: filters.value.orderNo || undefined,
-      status: filters.value.status === "all" ? undefined : filters.value.status
+      status: filters.value.status === "all" ? undefined : filters.value.status,
+      payType: filters.value.payType === "all" ? undefined : filters.value.payType,
+      startDate: filters.value.startDate || undefined,
+      endDate: filters.value.endDate || undefined,
+      memberKeyword: filters.value.memberKeyword || undefined,
+      cashierKeyword: filters.value.cashierKeyword || undefined
     });
     orders.value = Array.isArray(data) ? data.map(normalizeOrder) : [];
   } catch {
@@ -213,6 +286,63 @@ async function loadOrders() {
     ElMessage.error("订单列表加载失败，请确认后端服务和权限配置。");
   } finally {
     loading.value = false;
+  }
+}
+
+async function handleExport() {
+  exporting.value = true;
+  try {
+    await exportOrders(buildQueryParams());
+    ElMessage.success("订单导出已开始下载。");
+  } catch {
+    ElMessage.error("订单导出失败，请确认后端服务和导出权限。");
+  } finally {
+    exporting.value = false;
+  }
+}
+
+function buildQueryParams(): OrderQueryParams {
+  return {
+    orderNo: filters.value.orderNo || undefined,
+    status: filters.value.status === "all" ? undefined : filters.value.status,
+    payType: filters.value.payType === "all" ? undefined : filters.value.payType,
+    startDate: filters.value.startDate || undefined,
+    endDate: filters.value.endDate || undefined,
+    memberKeyword: filters.value.memberKeyword || undefined,
+    cashierKeyword: filters.value.cashierKeyword || undefined
+  };
+}
+
+function openRefundDialog(row: OrderItem) {
+  refundTarget.value = row;
+  refundForm.value = {
+    refundAmount: Number(row.payAmount ?? 0),
+    reason: "客户退款"
+  };
+  refundVisible.value = true;
+}
+
+async function submitRefund() {
+  if (!refundTarget.value) {
+    return;
+  }
+  if (!refundForm.value.reason.trim()) {
+    ElMessage.warning("请输入退款原因。");
+    return;
+  }
+  refunding.value = true;
+  try {
+    await refundOrder(refundTarget.value.id, {
+      refundAmount: Number(refundForm.value.refundAmount ?? 0),
+      reason: refundForm.value.reason.trim()
+    });
+    ElMessage.success("订单已退款，库存和日报表已同步。");
+    refundVisible.value = false;
+    await loadOrders();
+  } catch (error) {
+    ElMessage.error(error instanceof Error && error.message ? error.message : "退款失败，请检查订单状态和权限。");
+  } finally {
+    refunding.value = false;
   }
 }
 
@@ -256,6 +386,8 @@ function normalizeOrder(item: Record<string, unknown>): OrderItem {
     cashierUsername: item.cashierUsername ? String(item.cashierUsername) : undefined,
     cashierAccount: item.cashierAccount ? String(item.cashierAccount) : undefined,
     memberId: item.memberId == null ? null : Number(item.memberId),
+    memberName: item.memberName ? String(item.memberName) : undefined,
+    memberPhone: item.memberPhone ? String(item.memberPhone) : undefined,
     totalAmount: Number(item.totalAmount ?? 0),
     discountAmount: Number(item.discountAmount ?? 0),
     payAmount: Number(item.payAmount ?? 0),
@@ -281,11 +413,22 @@ function normalizeOrderItem(item: Record<string, unknown>): OrderProductItem {
   return {
     id: Number(item.id ?? 0),
     productId: Number(item.productId ?? 0),
+    skuId: item.skuId == null ? undefined : Number(item.skuId),
+    skuCode: item.skuCode ? String(item.skuCode) : undefined,
+    skuName: item.skuName ? String(item.skuName) : undefined,
     productName: String(item.productName ?? ""),
     price: Number(item.price ?? 0),
     quantity: Number(item.quantity ?? 0),
     subtotalAmount: Number(item.subtotalAmount ?? 0)
   };
+}
+
+function memberText(row: OrderItem) {
+  if (!row.memberId) {
+    return "散客";
+  }
+  const text = `${row.memberName ?? ""} ${row.memberPhone ?? ""}`.trim();
+  return text || `#${row.memberId}`;
 }
 
 function normalizeMember(item: Record<string, unknown>): MemberItem {
@@ -367,11 +510,16 @@ function formatMoney(value: unknown) {
 }
 
 .hero-copy,
+.hero-actions,
 .panel-head {
   display: flex;
   justify-content: space-between;
   gap: 18px;
   align-items: flex-start;
+}
+
+.hero-actions {
+  flex-wrap: wrap;
 }
 
 .order-hero h3,
@@ -418,13 +566,28 @@ function formatMoney(value: unknown) {
 
 .panel-actions {
   display: grid;
-  grid-template-columns: 220px 140px auto;
+  grid-template-columns: repeat(4, minmax(150px, 1fr));
   gap: 12px;
   align-items: center;
 }
 
 .amount {
   color: var(--brand-deep);
+}
+
+.stacked-cell strong,
+.stacked-cell span {
+  display: block;
+}
+
+.stacked-cell span {
+  margin-top: 4px;
+  color: var(--ink-soft);
+}
+
+.refund-box p {
+  margin: 0 0 10px;
+  color: var(--ink-soft);
 }
 
 .detail-layout {
@@ -440,22 +603,46 @@ function formatMoney(value: unknown) {
 .detail-card__head {
   display: flex;
   justify-content: space-between;
+  align-items: center;
   gap: 16px;
   margin-bottom: 16px;
 }
 
-.detail-card__head span,
-.detail-card__head strong {
+.order-status-tag {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 56px;
+  height: 26px;
+  line-height: 1;
+  vertical-align: middle;
+  white-space: nowrap;
+  font-style: normal;
+}
+
+.detail-status-tag {
+  flex: 0 0 auto;
+}
+
+.detail-order-title span,
+.detail-order-title strong {
   display: block;
 }
 
-.detail-card__head span {
+.detail-order-title span {
   color: var(--ink-soft);
 }
 
-.detail-card__head strong {
+.detail-order-title strong {
   margin-top: 6px;
   font-size: 20px;
+}
+
+:deep(.order-status-tag .el-tag__content) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
 }
 
 .member-box {

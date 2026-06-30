@@ -50,6 +50,7 @@ VALUES
     (1, '租户查看', 'tenant:view'),
     (2, '租户新增', 'tenant:add'),
     (3, '租户编辑', 'tenant:edit'),
+    (44, '租户删除', 'tenant:delete'),
     (4, '商品查看', 'product:view'),
     (5, '商品新增', 'product:add'),
     (6, '商品编辑', 'product:edit'),
@@ -119,7 +120,7 @@ ON DUPLICATE KEY UPDATE user_id = new_row.user_id;
 
 INSERT INTO t_role_permission (role_id, permission_id)
 VALUES
-    (1, 1), (1, 2), (1, 3), (1, 27), (1, 28), (1, 29), (1, 30), (1, 36), (1, 37), (1, 38), (1, 39), (1, 40), (1, 41),
+    (1, 1), (1, 2), (1, 3), (1, 44), (1, 27), (1, 28), (1, 29), (1, 30), (1, 36), (1, 37), (1, 38), (1, 39), (1, 40), (1, 41),
     (2, 4), (2, 5), (2, 6), (2, 7),
     (2, 8), (2, 9), (2, 10), (2, 11),
     (2, 12), (2, 13), (2, 14),
@@ -297,6 +298,23 @@ ON DUPLICATE KEY UPDATE
     cost_price = new_row.cost_price,
     stock = new_row.stock,
     image_url = new_row.image_url,
+    status = new_row.status;
+
+INSERT INTO t_product_sku (id, tenant_id, product_id, sku_code, sku_name, price, stock, status)
+VALUES
+    (1, 1, 1, '690100000001-S', '小杯', 18.00, 60, 1),
+    (2, 1, 1, '690100000001-L', '大杯', 24.00, 40, 1),
+    (3, 1, 2, '690100000002-DEFAULT', '默认规格', 12.00, 200, 1),
+    (4, 2, 3, '690100000003-DEFAULT', '默认规格', 28.00, 80, 1),
+    (5, 3, 4, '690100000004-DEFAULT', '默认规格', 16.00, 300, 1)
+AS new_row
+ON DUPLICATE KEY UPDATE
+    tenant_id = new_row.tenant_id,
+    product_id = new_row.product_id,
+    sku_code = new_row.sku_code,
+    sku_name = new_row.sku_name,
+    price = new_row.price,
+    stock = new_row.stock,
     status = new_row.status;
 
 INSERT INTO t_store_setting (id, tenant_id, store_name, receipt_template, payment_config, store_notice)

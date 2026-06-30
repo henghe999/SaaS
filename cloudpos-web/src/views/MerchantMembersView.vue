@@ -49,17 +49,17 @@
         </div>
       </div>
 
-      <el-table v-loading="loading" :data="members" stripe row-key="id">
+      <el-table v-loading="loading" :data="members" stripe row-key="id" class="aligned-table">
         <el-table-column prop="memberName" label="会员名" min-width="150" />
         <el-table-column prop="phone" label="手机号" min-width="150" />
-        <el-table-column label="等级 ID" width="110">
+        <el-table-column label="等级 ID" width="110" align="center">
           <template #default="{ row }">{{ row.levelId ?? "-" }}</template>
         </el-table-column>
         <el-table-column label="余额" min-width="120">
           <template #default="{ row }">¥ {{ Number(row.balance ?? 0).toFixed(2) }}</template>
         </el-table-column>
-        <el-table-column prop="points" label="积分" min-width="110" />
-        <el-table-column label="状态" width="110">
+        <el-table-column prop="points" label="积分" min-width="110" align="center" />
+        <el-table-column label="状态" width="110" align="center">
           <template #default="{ row }">
             <el-tag :type="row.status === 1 ? 'success' : 'info'">
               {{ row.status === 1 ? "启用" : "停用" }}
@@ -69,13 +69,15 @@
         <el-table-column label="创建时间" min-width="180">
           <template #default="{ row }">{{ formatDateTime(row.createTime) }}</template>
         </el-table-column>
-        <el-table-column label="操作" width="230" fixed="right">
+        <el-table-column label="操作" width="230" fixed="right" align="right">
           <template #default="{ row }">
-            <el-button text @click="openDialog(row)">编辑</el-button>
-            <el-button text :disabled="row.status !== 1" @click="openRechargeDialog(row)">充值</el-button>
-            <el-button text @click="toggleStatus(row)">
-              {{ row.status === 1 ? "停用" : "启用" }}
-            </el-button>
+            <div class="table-actions table-actions--right">
+              <el-button text @click="openDialog(row)">编辑</el-button>
+              <el-button text :disabled="row.status !== 1" @click="openRechargeDialog(row)">充值</el-button>
+              <el-button text @click="toggleStatus(row)">
+                {{ row.status === 1 ? "停用" : "启用" }}
+              </el-button>
+            </div>
           </template>
         </el-table-column>
       </el-table>

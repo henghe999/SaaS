@@ -9,6 +9,8 @@ declare module "vue-router" {
     caption?: string;
     scope?: "merchant" | "platform" | "pos";
     allowedRoleCodes?: AppRoleCode[];
+    requiredAnyAuthorities?: string[];
+    requiredAllAuthorities?: string[];
     requiredAnyPackageFeatures?: string[];
     requiredAllPackageFeatures?: string[];
     columns?: Array<{ prop: string; label: string }>;
@@ -34,6 +36,7 @@ const routes: RouteRecordRaw[] = [
           title: "商户总览",
           scope: "merchant",
           allowedRoleCodes: ["merchant_admin"],
+          requiredAllAuthorities: ["report:view"],
           requiredAllPackageFeatures: [PACKAGE_FEATURES.merchantDashboard]
         }
       },
@@ -45,6 +48,7 @@ const routes: RouteRecordRaw[] = [
           title: "经营报表",
           scope: "merchant",
           allowedRoleCodes: ["merchant_admin"],
+          requiredAllAuthorities: ["report:view"],
           requiredAllPackageFeatures: [PACKAGE_FEATURES.reportView]
         }
       },
@@ -56,6 +60,7 @@ const routes: RouteRecordRaw[] = [
           title: "商品中心",
           scope: "merchant",
           allowedRoleCodes: ["merchant_admin"],
+          requiredAllAuthorities: ["product:view"],
           requiredAllPackageFeatures: [PACKAGE_FEATURES.productManagement],
           caption: "维护商品、分类、条码、价格和库存。"
         }
@@ -68,6 +73,7 @@ const routes: RouteRecordRaw[] = [
           title: "会员中心",
           scope: "merchant",
           allowedRoleCodes: ["merchant_admin"],
+          requiredAllAuthorities: ["member:view"],
           requiredAllPackageFeatures: [PACKAGE_FEATURES.memberManagement],
           endpoint: "/api/member/list",
           caption: "支持会员档案、等级、充值与积分跟踪。",
@@ -87,6 +93,7 @@ const routes: RouteRecordRaw[] = [
           title: "员工管理",
           scope: "merchant",
           allowedRoleCodes: ["merchant_admin"],
+          requiredAllAuthorities: ["employee:view"],
           requiredAllPackageFeatures: [PACKAGE_FEATURES.employeeManagement],
           caption: "门店员工即收银员，支持账号创建、状态维护和密码重置。"
         }
@@ -99,6 +106,7 @@ const routes: RouteRecordRaw[] = [
           title: "订单中心",
           scope: "merchant",
           allowedRoleCodes: ["merchant_admin"],
+          requiredAllAuthorities: ["order:view"],
           requiredAllPackageFeatures: [PACKAGE_FEATURES.orderManagement],
           caption: "查询收银订单、查看明细并核对支付流水。"
         }
@@ -111,6 +119,7 @@ const routes: RouteRecordRaw[] = [
           title: "营销中心",
           scope: "merchant",
           allowedRoleCodes: ["merchant_admin"],
+          requiredAnyAuthorities: ["coupon:view", "promotion:view"],
           requiredAllPackageFeatures: [PACKAGE_FEATURES.marketingManagement],
           caption: "聚合优惠券、促销活动和营销效果分析。"
         }
@@ -123,6 +132,7 @@ const routes: RouteRecordRaw[] = [
           title: "店铺设置",
           scope: "merchant",
           allowedRoleCodes: ["merchant_admin"],
+          requiredAllAuthorities: ["store:setting"],
           requiredAllPackageFeatures: [PACKAGE_FEATURES.storeSetting],
           caption: "维护店铺信息、小票模板、支付方式和门店公告。"
         }
@@ -135,6 +145,7 @@ const routes: RouteRecordRaw[] = [
           title: "POS 收银台",
           scope: "pos",
           allowedRoleCodes: ["cashier"],
+          requiredAllAuthorities: ["order:create"],
           requiredAllPackageFeatures: [PACKAGE_FEATURES.posCheckout],
           caption: "收银员负责商品录入、会员识别、优惠核销和快速结算。"
         }
@@ -147,6 +158,7 @@ const routes: RouteRecordRaw[] = [
           title: "交班结算",
           scope: "pos",
           allowedRoleCodes: ["cashier"],
+          requiredAllAuthorities: ["pos:shift"],
           requiredAllPackageFeatures: [PACKAGE_FEATURES.posShift],
           caption: "收银员交班时核对本班订单数、各支付方式金额和交班备注。"
         }
@@ -155,7 +167,7 @@ const routes: RouteRecordRaw[] = [
         path: "platform/dashboard",
         name: "platform-dashboard",
         component: () => import("../views/PlatformDashboardView.vue"),
-        meta: { title: "平台总览", scope: "platform", allowedRoleCodes: ["platform_admin"] }
+        meta: { title: "平台总览", scope: "platform", allowedRoleCodes: ["platform_admin"], requiredAllAuthorities: ["platform:dashboard"] }
       },
       {
         path: "platform/tenants",
@@ -165,6 +177,7 @@ const routes: RouteRecordRaw[] = [
           title: "租户管理",
           scope: "platform",
           allowedRoleCodes: ["platform_admin"],
+          requiredAllAuthorities: ["tenant:view"],
           caption: "处理商户入驻审核、状态冻结/恢复和租户生命周期管理。"
         }
       },
@@ -176,6 +189,7 @@ const routes: RouteRecordRaw[] = [
           title: "套餐管理",
           scope: "platform",
           allowedRoleCodes: ["platform_admin"],
+          requiredAnyAuthorities: ["package:view", "subscription:view"],
           caption: "维护套餐定义，并查看各租户订阅和升级降级情况。"
         }
       },
@@ -187,6 +201,7 @@ const routes: RouteRecordRaw[] = [
           title: "系统配置",
           scope: "platform",
           allowedRoleCodes: ["platform_admin"],
+          requiredAllAuthorities: ["config:view"],
           caption: "统一维护平台级试用规则、支付开关和通知参数。"
         }
       },
@@ -228,6 +243,12 @@ router.beforeEach(async (to) => {
   if (to.meta.allowedRoleCodes && !to.meta.allowedRoleCodes.includes(auth.roleCode)) {
     return fallbackPath(to.path, resolveHomePath(auth.roleCode, auth.featureCodes));
   }
+  if (to.meta.requiredAnyAuthorities && !auth.hasAnyAuthority(to.meta.requiredAnyAuthorities)) {
+    return fallbackPath(to.path, resolveHomePath(auth.roleCode, auth.featureCodes));
+  }
+  if (to.meta.requiredAllAuthorities && !auth.hasAllAuthorities(to.meta.requiredAllAuthorities)) {
+    return fallbackPath(to.path, resolveHomePath(auth.roleCode, auth.featureCodes));
+  }
   if (to.meta.requiredAnyPackageFeatures && !auth.hasAnyFeature(to.meta.requiredAnyPackageFeatures)) {
     return fallbackPath(to.path, resolveHomePath(auth.roleCode, auth.featureCodes));
   }
@@ -251,6 +272,7 @@ async function refreshAuthSnapshot(auth: ReturnType<typeof useAuthStore>) {
       roleCode: currentUser.roleCode,
       packageName: currentUser.packageName ?? "",
       packageCode: currentUser.packageCode ?? "",
+      authorities: currentUser.authorities ?? [],
       featureCodes: currentUser.featureCodes ?? []
     });
     return true;

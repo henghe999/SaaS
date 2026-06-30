@@ -17,5 +17,7 @@ public interface TenantService extends IService<TenantEntity> {
 
     TenantEntity audit(Long id, TenantAuditRequest request, Long auditorId);
 
+    void deleteTenant(Long id);
+
     List<TenantEntity> listAll(String keyword, Integer status);
 }

@@ -53,36 +53,36 @@ const router = useRouter();
 const routeError = ref("");
 
 const merchantItems = [
-  { to: "/merchant/dashboard", label: "商户总览", desc: "经营指标与看板", feature: PACKAGE_FEATURES.merchantDashboard },
-  { to: "/merchant/products", label: "商品中心", desc: "商品与库存", feature: PACKAGE_FEATURES.productManagement },
-  { to: "/merchant/employees", label: "员工管理", desc: "门店账号与状态", feature: PACKAGE_FEATURES.employeeManagement },
-  { to: "/merchant/members", label: "会员中心", desc: "等级、充值、积分", feature: PACKAGE_FEATURES.memberManagement },
-  { to: "/merchant/orders", label: "订单中心", desc: "收银订单与退款", feature: PACKAGE_FEATURES.orderManagement },
-  { to: "/merchant/marketing", label: "营销中心", desc: "优惠券与活动", feature: PACKAGE_FEATURES.marketingManagement },
-  { to: "/merchant/reports", label: "经营报表", desc: "趋势与排行", feature: PACKAGE_FEATURES.reportView },
-  { to: "/merchant/settings", label: "店铺设置", desc: "收银配置与小票模板", feature: PACKAGE_FEATURES.storeSetting }
+  { to: "/merchant/dashboard", label: "商户总览", desc: "经营指标与看板", feature: PACKAGE_FEATURES.merchantDashboard, authorities: ["report:view"] },
+  { to: "/merchant/products", label: "商品中心", desc: "商品与库存", feature: PACKAGE_FEATURES.productManagement, authorities: ["product:view"] },
+  { to: "/merchant/employees", label: "员工管理", desc: "门店账号与状态", feature: PACKAGE_FEATURES.employeeManagement, authorities: ["employee:view"] },
+  { to: "/merchant/members", label: "会员中心", desc: "等级、充值、积分", feature: PACKAGE_FEATURES.memberManagement, authorities: ["member:view"] },
+  { to: "/merchant/orders", label: "订单中心", desc: "收银订单与退款", feature: PACKAGE_FEATURES.orderManagement, authorities: ["order:view"] },
+  { to: "/merchant/marketing", label: "营销中心", desc: "优惠券与活动", feature: PACKAGE_FEATURES.marketingManagement, anyAuthorities: ["coupon:view", "promotion:view"] },
+  { to: "/merchant/reports", label: "经营报表", desc: "趋势与排行", feature: PACKAGE_FEATURES.reportView, authorities: ["report:view"] },
+  { to: "/merchant/settings", label: "店铺设置", desc: "收银配置与小票模板", feature: PACKAGE_FEATURES.storeSetting, authorities: ["store:setting"] }
 ];
 
 const posItems = [
-  { to: "/pos/checkout", label: "扫码收银", desc: "点单、会员识别、优惠核销", feature: PACKAGE_FEATURES.posCheckout },
-  { to: "/pos/shift", label: "交班结算", desc: "班次统计与交班备注", feature: PACKAGE_FEATURES.posShift }
+  { to: "/pos/checkout", label: "扫码收银", desc: "点单、会员识别、优惠核销", feature: PACKAGE_FEATURES.posCheckout, authorities: ["order:create"] },
+  { to: "/pos/shift", label: "交班结算", desc: "班次统计与交班备注", feature: PACKAGE_FEATURES.posShift, authorities: ["pos:shift"] }
 ];
 
 const platformItems = [
-  { to: "/platform/dashboard", label: "平台总览", desc: "租户、套餐与配置总览" },
-  { to: "/platform/tenants", label: "租户审核", desc: "入驻审核与状态管理" },
-  { to: "/platform/packages", label: "套餐管理", desc: "套餐定义与订阅查看" },
-  { to: "/platform/configs", label: "系统配置", desc: "试用、支付与通知参数" }
+  { to: "/platform/dashboard", label: "平台总览", desc: "租户、套餐与配置总览", authorities: ["platform:dashboard"] },
+  { to: "/platform/tenants", label: "租户审核", desc: "入驻审核与状态管理", authorities: ["tenant:view"] },
+  { to: "/platform/packages", label: "套餐管理", desc: "套餐定义与订阅查看", anyAuthorities: ["package:view", "subscription:view"] },
+  { to: "/platform/configs", label: "系统配置", desc: "试用、支付与通知参数", authorities: ["config:view"] }
 ];
 
 const menuItems = computed(() => {
   if (auth.isPlatform) {
-    return platformItems;
+    return platformItems.filter((item) => hasMenuAuthorities(item));
   }
   if (auth.isCashier) {
-    return posItems.filter((item) => auth.hasFeature(item.feature));
+    return posItems.filter((item) => auth.hasFeature(item.feature) && hasMenuAuthorities(item));
   }
-  return merchantItems.filter((item) => auth.hasFeature(item.feature));
+  return merchantItems.filter((item) => auth.hasFeature(item.feature) && hasMenuAuthorities(item));
 });
 
 const identityLabel = computed(() => {
@@ -116,6 +116,10 @@ function clearRouteError() {
 function handleLogout() {
   auth.logout();
   router.push("/login");
+}
+
+function hasMenuAuthorities(item: { authorities?: string[]; anyAuthorities?: string[] }) {
+  return auth.hasAllAuthorities(item.authorities) && auth.hasAnyAuthority(item.anyAuthorities);
 }
 </script>
 

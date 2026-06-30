@@ -42,6 +42,7 @@ async function refreshPermission() {
       roleCode: currentUser.roleCode,
       packageName: currentUser.packageName ?? "",
       packageCode: currentUser.packageCode ?? "",
+      authorities: currentUser.authorities ?? [],
       featureCodes: currentUser.featureCodes ?? []
     });
     const homePath = resolveHomePath(auth.roleCode, auth.featureCodes);

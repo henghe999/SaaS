@@ -12,6 +12,7 @@ interface AuthState {
   tenantId: number;
   packageName: string;
   packageCode: string;
+  authorities: string[];
   featureCodes: PackageFeatureCode[];
 }
 
@@ -28,6 +29,7 @@ function createEmptyState(): AuthState {
     tenantId: 1,
     packageName: "",
     packageCode: "",
+    authorities: [],
     featureCodes: []
   };
 }
@@ -101,6 +103,9 @@ function normalizeState(payload: unknown): AuthState {
   const nickname = typeof candidate.nickname === "string" ? candidate.nickname : "";
   const packageName = typeof candidate.packageName === "string" ? candidate.packageName : "";
   const packageCode = typeof candidate.packageCode === "string" ? candidate.packageCode : "";
+  const authorities = Array.isArray(candidate.authorities)
+    ? candidate.authorities.filter((item): item is string => typeof item === "string" && item.trim().length > 0)
+    : [];
   const featureCodes = splitFeatureCodes(candidate.featureCodes);
 
   if (token && !roleCode) {
@@ -116,6 +121,7 @@ function normalizeState(payload: unknown): AuthState {
     tenantId,
     packageName,
     packageCode,
+    authorities,
     featureCodes
   };
 }
@@ -146,7 +152,12 @@ export const useAuthStore = defineStore("auth", {
     hasAnyFeature: (state) => (featureCodes?: string[]) =>
       !featureCodes?.length || featureCodes.some((item) => state.featureCodes.includes(item as PackageFeatureCode)),
     hasAllFeatures: (state) => (featureCodes?: string[]) =>
-      !featureCodes?.length || featureCodes.every((item) => state.featureCodes.includes(item as PackageFeatureCode))
+      !featureCodes?.length || featureCodes.every((item) => state.featureCodes.includes(item as PackageFeatureCode)),
+    hasAuthority: (state) => (authority: string) => state.authorities.includes(authority),
+    hasAnyAuthority: (state) => (authorities?: string[]) =>
+      !authorities?.length || authorities.some((item) => state.authorities.includes(item)),
+    hasAllAuthorities: (state) => (authorities?: string[]) =>
+      !authorities?.length || authorities.every((item) => state.authorities.includes(item))
   },
   actions: {
     setAuth(payload: Partial<AuthState>) {

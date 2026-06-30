@@ -44,12 +44,12 @@
         </div>
       </div>
 
-      <el-table v-loading="loading" :data="employees" stripe row-key="id">
+      <el-table v-loading="loading" :data="employees" stripe row-key="id" class="aligned-table">
         <el-table-column prop="username" label="登录账号" min-width="140" />
         <el-table-column prop="nickname" label="员工姓名" min-width="140" />
         <el-table-column prop="phone" label="手机号" min-width="150" />
         <el-table-column prop="roleName" label="角色" width="110" />
-        <el-table-column label="状态" width="120">
+        <el-table-column label="状态" width="120" align="center">
           <template #default="{ row }">
             <el-tag :type="row.status === 1 ? 'success' : 'info'">
               {{ row.status === 1 ? "启用" : "停用" }}
@@ -59,14 +59,16 @@
         <el-table-column label="创建时间" min-width="180">
           <template #default="{ row }">{{ formatDateTime(row.createTime) }}</template>
         </el-table-column>
-        <el-table-column label="操作" width="300" fixed="right">
+        <el-table-column label="操作" width="340" fixed="right" align="right">
           <template #default="{ row }">
-            <el-button text @click="openDialog(row)">编辑</el-button>
-            <el-button text type="primary" @click="openShiftDialog(row)">班次记录</el-button>
-            <el-button text @click="toggleStatus(row)">
-              {{ row.status === 1 ? "停用" : "启用" }}
-            </el-button>
-            <el-button text @click="resetPassword(row)">重置密码</el-button>
+            <div class="table-actions table-actions--right">
+              <el-button text @click="openDialog(row)">编辑</el-button>
+              <el-button text type="primary" @click="openShiftDialog(row)">班次记录</el-button>
+              <el-button text @click="toggleStatus(row)">
+                {{ row.status === 1 ? "停用" : "启用" }}
+              </el-button>
+              <el-button text @click="resetPassword(row)">重置密码</el-button>
+            </div>
           </template>
         </el-table-column>
       </el-table>
@@ -112,7 +114,7 @@
     </el-dialog>
 
     <el-dialog v-model="shiftDialogVisible" :title="`${shiftDialogEmployeeName} 的近一周班次`" width="960px">
-      <el-table v-loading="loadingShifts" :data="employeeShifts" stripe row-key="id">
+      <el-table v-loading="loadingShifts" :data="employeeShifts" stripe row-key="id" class="aligned-table">
         <el-table-column prop="shiftNo" label="班次号" min-width="190" />
         <el-table-column label="开始时间" min-width="170">
           <template #default="{ row }">{{ formatDateTime(row.startedAt) }}</template>
@@ -120,13 +122,13 @@
         <el-table-column label="结束时间" min-width="170">
           <template #default="{ row }">{{ formatDateTime(row.endedAt) }}</template>
         </el-table-column>
-        <el-table-column label="订单数" width="90">
+        <el-table-column label="订单数" width="90" align="center">
           <template #default="{ row }">{{ row.orderCount }}</template>
         </el-table-column>
         <el-table-column label="营业额" width="120">
           <template #default="{ row }">¥ {{ row.totalAmount.toFixed(2) }}</template>
         </el-table-column>
-        <el-table-column label="状态" width="100">
+        <el-table-column label="状态" width="100" align="center">
           <template #default="{ row }">
             <el-tag :type="row.status === 1 ? 'success' : 'warning'">
               {{ row.status === 1 ? "已交班" : "进行中" }}

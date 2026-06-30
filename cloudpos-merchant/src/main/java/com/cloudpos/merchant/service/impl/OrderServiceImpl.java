@@ -7,6 +7,7 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.cloudpos.common.exception.BusinessException;
 import com.cloudpos.framework.entity.UserEntity;
+import com.cloudpos.framework.context.TenantContextHolder;
 import com.cloudpos.framework.mapper.UserMapper;
 import com.cloudpos.framework.security.LoginUser;
 import com.cloudpos.framework.security.SecurityUtils;
@@ -22,10 +23,12 @@ import com.cloudpos.merchant.entity.OrderEntity;
 import com.cloudpos.merchant.entity.OrderItemEntity;
 import com.cloudpos.merchant.entity.PaymentEntity;
 import com.cloudpos.merchant.entity.ProductEntity;
+import com.cloudpos.merchant.entity.ProductSkuEntity;
 import com.cloudpos.merchant.entity.PromotionEntity;
 import com.cloudpos.merchant.entity.RefundEntity;
 import com.cloudpos.merchant.mapper.CouponMapper;
 import com.cloudpos.merchant.mapper.CouponTemplateMapper;
+import com.cloudpos.merchant.mapper.DailyReportMapper;
 import com.cloudpos.merchant.mapper.MemberLevelMapper;
 import com.cloudpos.merchant.mapper.OrderItemMapper;
 import com.cloudpos.merchant.mapper.OrderMapper;
@@ -33,6 +36,7 @@ import com.cloudpos.merchant.mapper.MemberMapper;
 import com.cloudpos.merchant.mapper.MemberPointsLogMapper;
 import com.cloudpos.merchant.mapper.PaymentMapper;
 import com.cloudpos.merchant.mapper.ProductMapper;
+import com.cloudpos.merchant.mapper.ProductSkuMapper;
 import com.cloudpos.merchant.mapper.PromotionMapper;
 import com.cloudpos.merchant.mapper.RefundMapper;
 import com.cloudpos.merchant.vo.OrderDetailResponse;
@@ -40,11 +44,14 @@ import com.cloudpos.merchant.vo.OrderExportRow;
 import com.cloudpos.merchant.vo.OrderPreviewResponse;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -75,6 +82,8 @@ public class OrderServiceImpl extends ServiceImpl<OrderMapper, OrderEntity> impl
     private final PromotionMapper promotionMapper;
     private final MemberPointsLogMapper memberPointsLogMapper;
     private final UserMapper userMapper;
+    private final ProductSkuMapper productSkuMapper;
+    private final DailyReportMapper dailyReportMapper;
 
     @Override
     @Transactional(rollbackFor = Exception.class)
@@ -115,6 +124,7 @@ public class OrderServiceImpl extends ServiceImpl<OrderMapper, OrderEntity> impl
 
         applyCouponUsage(request.getCouponId(), member, totalAmount);
         rewardMemberPoints(member, payAmount);
+        refreshDailyReport(order.getCreateTime() == null ? LocalDate.now() : order.getCreateTime().toLocalDate());
 
         return OrderDetailResponse.builder()
             .order(order)
@@ -168,22 +178,34 @@ public class OrderServiceImpl extends ServiceImpl<OrderMapper, OrderEntity> impl
     }
 
     @Override
-    public List<OrderEntity> list(String orderNo, Integer status) {
-        return lambdaQuery()
-            .like(orderNo != null && !orderNo.isBlank(), OrderEntity::getOrderNo, orderNo)
-            .eq(status != null, OrderEntity::getStatus, status)
-            .orderByDesc(OrderEntity::getCreateTime)
-            .list();
+    public List<OrderEntity> list(String orderNo, Integer status, Integer payType, LocalDate startDate, LocalDate endDate,
+                                  String memberKeyword, String cashierKeyword) {
+        return baseMapper.selectByQuery(
+            currentTenantId(),
+            normalizeKeyword(orderNo),
+            status,
+            payType,
+            toStart(startDate),
+            toEnd(endDate),
+            normalizeKeyword(memberKeyword),
+            normalizeKeyword(cashierKeyword)
+        );
     }
 
     @Override
-    public List<OrderExportRow> export(String orderNo, Integer status) {
-        return list(orderNo, status).stream()
+    public List<OrderExportRow> export(String orderNo, Integer status, Integer payType, LocalDate startDate, LocalDate endDate,
+                                       String memberKeyword, String cashierKeyword) {
+        return list(orderNo, status, payType, startDate, endDate, memberKeyword, cashierKeyword).stream()
             .map(order -> OrderExportRow.builder()
                 .orderNo(order.getOrderNo())
                 .memberId(order.getMemberId())
+                .memberText(formatMemberText(order))
+                .cashierAccount(order.getCashierAccount())
                 .payType(order.getPayType())
+                .payTypeText(payTypeText(order.getPayType()))
                 .status(order.getStatus())
+                .statusText(orderStatusText(order.getStatus()))
+                .itemSummary(formatOrderItemSummary(order.getId()))
                 .totalAmount(formatAmount(order.getTotalAmount()))
                 .discountAmount(formatAmount(order.getDiscountAmount()))
                 .payAmount(formatAmount(order.getPayAmount()))
@@ -209,12 +231,19 @@ public class OrderServiceImpl extends ServiceImpl<OrderMapper, OrderEntity> impl
         List<OrderItemEntity> items = orderItemMapper.selectList(new LambdaQueryWrapper<OrderItemEntity>()
             .eq(OrderItemEntity::getOrderId, id));
         for (OrderItemEntity item : items) {
-            ProductEntity product = productMapper.selectById(item.getProductId());
-            if (product == null) {
-                throw new BusinessException("product not found during refund");
+            if (item.getSkuId() != null) {
+                int affectedRows = productSkuMapper.increaseStock(item.getSkuId(), item.getQuantity());
+                if (affectedRows == 0) {
+                    throw new BusinessException("sku not found during refund");
+                }
+                productMapper.refreshSkuStock(item.getProductId());
+            } else {
+                ProductEntity product = productMapper.selectById(item.getProductId());
+                if (product == null) {
+                    throw new BusinessException("product not found during refund");
+                }
+                productMapper.increaseStock(product.getId(), item.getQuantity());
             }
-            product.setStock(product.getStock() + item.getQuantity());
-            productMapper.updateById(product);
         }
 
         RefundEntity refund = new RefundEntity();
@@ -226,6 +255,7 @@ public class OrderServiceImpl extends ServiceImpl<OrderMapper, OrderEntity> impl
 
         order.setStatus(ORDER_STATUS_REFUNDED);
         updateById(order);
+        refreshDailyReport(order.getCreateTime() == null ? LocalDate.now() : order.getCreateTime().toLocalDate());
     }
 
     private OrderItemEntity buildOrderItem(OrderCreateItemRequest item, Long orderId, Map<Long, ProductEntity> productMap) {
@@ -233,30 +263,37 @@ public class OrderServiceImpl extends ServiceImpl<OrderMapper, OrderEntity> impl
         if (product == null) {
             throw new BusinessException("product not found");
         }
-        if (product.getStock() < item.getQuantity()) {
-            throw new BusinessException("insufficient stock: " + product.getProductName());
-        }
-
-        int affectedRows = productMapper.deductStock(product.getId(), item.getQuantity());
-        if (affectedRows == 0) {
-            throw new BusinessException("insufficient stock: " + product.getProductName());
+        ProductSkuEntity sku = resolveOrderSku(item, product);
+        if (sku.getStock() < item.getQuantity()) {
+            throw new BusinessException("insufficient stock: " + product.getProductName() + "/" + sku.getSkuName());
         }
 
         OrderItemEntity orderItem = new OrderItemEntity();
         orderItem.setOrderId(orderId);
         orderItem.setProductId(product.getId());
+        orderItem.setSkuId(sku.getId());
+        orderItem.setSkuCode(sku.getSkuCode());
+        orderItem.setSkuName(sku.getSkuName());
         orderItem.setProductName(product.getProductName());
-        orderItem.setPrice(product.getPrice());
+        orderItem.setPrice(sku.getPrice());
         orderItem.setQuantity(item.getQuantity());
-        orderItem.setSubtotalAmount(product.getPrice().multiply(BigDecimal.valueOf(item.getQuantity())));
+        orderItem.setSubtotalAmount(sku.getPrice().multiply(BigDecimal.valueOf(item.getQuantity())).setScale(2, RoundingMode.HALF_UP));
         return orderItem;
     }
 
     private void deductOrderItemStocks(List<OrderItemEntity> orderItems) {
         for (OrderItemEntity orderItem : orderItems) {
-            int affectedRows = productMapper.deductStock(orderItem.getProductId(), orderItem.getQuantity());
-            if (affectedRows == 0) {
-                throw new BusinessException("insufficient stock: " + orderItem.getProductName());
+            if (orderItem.getSkuId() != null) {
+                int affectedRows = productSkuMapper.deductStock(orderItem.getSkuId(), orderItem.getQuantity());
+                if (affectedRows == 0) {
+                    throw new BusinessException("insufficient stock: " + orderItem.getProductName() + "/" + orderItem.getSkuName());
+                }
+                productMapper.refreshSkuStock(orderItem.getProductId());
+            } else {
+                int affectedRows = productMapper.deductStock(orderItem.getProductId(), orderItem.getQuantity());
+                if (affectedRows == 0) {
+                    throw new BusinessException("insufficient stock: " + orderItem.getProductName());
+                }
             }
         }
     }
@@ -321,17 +358,57 @@ public class OrderServiceImpl extends ServiceImpl<OrderMapper, OrderEntity> impl
         if (product == null) {
             throw new BusinessException("product not found");
         }
-        if (product.getStock() < item.getQuantity()) {
-            throw new BusinessException("insufficient stock: " + product.getProductName());
+        ProductSkuEntity sku = resolveOrderSku(item, product);
+        if (sku.getStock() < item.getQuantity()) {
+            throw new BusinessException("insufficient stock: " + product.getProductName() + "/" + sku.getSkuName());
         }
 
         OrderItemEntity orderItem = new OrderItemEntity();
         orderItem.setProductId(product.getId());
+        orderItem.setSkuId(sku.getId());
+        orderItem.setSkuCode(sku.getSkuCode());
+        orderItem.setSkuName(sku.getSkuName());
         orderItem.setProductName(product.getProductName());
-        orderItem.setPrice(product.getPrice());
+        orderItem.setPrice(sku.getPrice());
         orderItem.setQuantity(item.getQuantity());
-        orderItem.setSubtotalAmount(product.getPrice().multiply(BigDecimal.valueOf(item.getQuantity())).setScale(2, RoundingMode.HALF_UP));
+        orderItem.setSubtotalAmount(sku.getPrice().multiply(BigDecimal.valueOf(item.getQuantity())).setScale(2, RoundingMode.HALF_UP));
         return orderItem;
+    }
+
+    private ProductSkuEntity resolveOrderSku(OrderCreateItemRequest item, ProductEntity product) {
+        ProductSkuEntity sku = null;
+        if (item.getSkuId() != null) {
+            sku = productSkuMapper.selectById(item.getSkuId());
+            if (sku == null || !Objects.equals(sku.getProductId(), product.getId())) {
+                throw new BusinessException("sku not found: " + item.getSkuId());
+            }
+        } else {
+            sku = productSkuMapper.selectOne(new LambdaQueryWrapper<ProductSkuEntity>()
+                .eq(ProductSkuEntity::getProductId, product.getId())
+                .eq(ProductSkuEntity::getStatus, ENABLED_STATUS)
+                .orderByAsc(ProductSkuEntity::getId)
+                .last("LIMIT 1"));
+            if (sku == null) {
+                sku = createDefaultSku(product);
+            }
+        }
+        if (sku.getStatus() == null || sku.getStatus() != ENABLED_STATUS) {
+            throw new BusinessException("sku disabled: " + sku.getSkuName());
+        }
+        return sku;
+    }
+
+    private ProductSkuEntity createDefaultSku(ProductEntity product) {
+        ProductSkuEntity sku = new ProductSkuEntity();
+        sku.setProductId(product.getId());
+        sku.setSkuCode(product.getBarcode());
+        sku.setSkuName("默认规格");
+        sku.setPrice(product.getPrice());
+        sku.setStock(product.getStock());
+        sku.setStatus(product.getStatus());
+        productSkuMapper.insert(sku);
+        productMapper.refreshSkuStock(product.getId());
+        return sku;
     }
 
     private String generateOrderNo() {
@@ -356,6 +433,85 @@ public class OrderServiceImpl extends ServiceImpl<OrderMapper, OrderEntity> impl
     private void applyCashierAccount(OrderEntity order, String cashierAccount) {
         order.setCashierUsername(cashierAccount);
         order.setCashierAccount(cashierAccount);
+    }
+
+    private Long currentTenantId() {
+        Long tenantId = TenantContextHolder.getTenantId();
+        if (tenantId == null) {
+            throw new BusinessException("missing tenant context");
+        }
+        return tenantId;
+    }
+
+    private LocalDateTime toStart(LocalDate date) {
+        return date == null ? null : date.atStartOfDay();
+    }
+
+    private LocalDateTime toEnd(LocalDate date) {
+        return date == null ? null : date.atTime(LocalTime.MAX);
+    }
+
+    private String normalizeKeyword(String value) {
+        return value == null || value.isBlank() ? null : value.trim();
+    }
+
+    private void refreshDailyReport(LocalDate reportDate) {
+        dailyReportMapper.refreshForDate(currentTenantId(), reportDate);
+    }
+
+    private String formatMemberText(OrderEntity order) {
+        if (order.getMemberId() == null) {
+            return "散客";
+        }
+        String name = order.getMemberName() == null || order.getMemberName().isBlank() ? "" : order.getMemberName();
+        String phone = order.getMemberPhone() == null || order.getMemberPhone().isBlank() ? "" : order.getMemberPhone();
+        if (name.isBlank() && phone.isBlank()) {
+            return "#" + order.getMemberId();
+        }
+        return (name + " " + phone).trim();
+    }
+
+    private String formatOrderItemSummary(Long orderId) {
+        List<OrderItemEntity> items = orderItemMapper.selectList(new LambdaQueryWrapper<OrderItemEntity>()
+            .eq(OrderItemEntity::getOrderId, orderId)
+            .orderByAsc(OrderItemEntity::getId));
+        return items.stream()
+            .map(item -> item.getProductName()
+                + (item.getSkuName() == null || item.getSkuName().isBlank() ? "" : "/" + item.getSkuName())
+                + " x" + item.getQuantity())
+            .collect(Collectors.joining("; "));
+    }
+
+    private String payTypeText(Integer payType) {
+        if (payType == null) {
+            return "未知";
+        }
+        switch (payType) {
+            case 1:
+                return "现金";
+            case 2:
+                return "微信";
+            case 3:
+                return "支付宝";
+            case 4:
+                return "会员余额";
+            default:
+                return "未知";
+        }
+    }
+
+    private String orderStatusText(Integer status) {
+        if (status == null) {
+            return "未知";
+        }
+        switch (status) {
+            case ORDER_STATUS_PAID:
+                return "已支付";
+            case ORDER_STATUS_REFUNDED:
+                return "已退款";
+            default:
+                return "未知";
+        }
     }
 
     private MemberEntity loadMember(Long memberId) {

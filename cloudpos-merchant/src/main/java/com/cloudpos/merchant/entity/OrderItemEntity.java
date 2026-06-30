@@ -13,6 +13,9 @@ public class OrderItemEntity extends TenantScopedEntity {
 
     private Long orderId;
     private Long productId;
+    private Long skuId;
+    private String skuCode;
+    private String skuName;
     private String productName;
     private BigDecimal price;
     private Integer quantity;

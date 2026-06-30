@@ -1,6 +1,8 @@
 package com.cloudpos.merchant.dto;
 
 import java.math.BigDecimal;
+import java.util.List;
+import javax.validation.Valid;
 import javax.validation.constraints.DecimalMin;
 import javax.validation.constraints.Min;
 import javax.validation.constraints.NotBlank;
@@ -33,4 +35,7 @@ public class ProductSaveRequest {
 
     @NotNull(message = "status cannot be null")
     private Integer status;
+
+    @Valid
+    private List<ProductSkuSaveRequest> skus;
 }

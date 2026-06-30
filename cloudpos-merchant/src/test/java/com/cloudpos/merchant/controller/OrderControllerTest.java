@@ -1,6 +1,7 @@
 package com.cloudpos.merchant.controller;
 
 import static org.mockito.Mockito.when;
+import static org.mockito.ArgumentMatchers.any;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
@@ -35,7 +36,7 @@ class OrderControllerTest {
 
     @Test
     void shouldExportOrders() throws Exception {
-        when(orderService.export(null, null)).thenReturn(List.of(
+        when(orderService.export(any(), any(), any(), any(), any(), any(), any())).thenReturn(List.of(
             OrderExportRow.builder()
                 .orderNo("202606030001")
                 .memberId(1L)

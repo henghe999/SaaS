@@ -12,3 +12,11 @@ dist/
 .tools/
 
 application-local.yml
+
+# 临时文件和备份
+paper_assets/
+render_tmp/
+*.docx
+*.doc
+*_backup_*
+*_before_*

@@ -85,6 +85,7 @@
             <h4>租户订阅概览</h4>
             <p>帮助平台了解各套餐被哪些租户使用，为续费、升级和审核提供依据。</p>
           </div>
+          <el-button type="primary" plain @click="openSubscriptionDialog()">新增订阅</el-button>
         </div>
 
         <el-table v-loading="loading" :data="subscriptions" stripe row-key="id">
@@ -109,6 +110,11 @@
           </el-table-column>
           <el-table-column label="到期时间" min-width="180">
             <template #default="{ row }">{{ formatDateTime(row.expireTime) }}</template>
+          </el-table-column>
+          <el-table-column label="操作" width="90" fixed="right">
+            <template #default="{ row }">
+              <el-button text @click="openSubscriptionDialog(row)">编辑</el-button>
+            </template>
           </el-table-column>
         </el-table>
       </section>
@@ -157,6 +163,53 @@
         </el-button>
       </template>
     </el-dialog>
+
+    <el-dialog v-model="subscriptionDialogVisible" :title="editingSubscriptionId ? '编辑租户订阅' : '新增租户订阅'" width="560px">
+      <el-form ref="subscriptionFormRef" :model="subscriptionForm" :rules="subscriptionRules" label-position="top">
+        <el-form-item label="租户" prop="tenantId">
+          <el-select v-model="subscriptionForm.tenantId" filterable placeholder="选择租户">
+            <el-option
+              v-for="tenant in tenants"
+              :key="tenant.id"
+              :label="`#${tenant.id} / ${tenant.tenantName}`"
+              :value="tenant.id"
+            />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="套餐" prop="packageDefinitionId">
+          <el-select v-model="subscriptionForm.packageDefinitionId" filterable placeholder="选择套餐">
+            <el-option
+              v-for="item in packages"
+              :key="item.id"
+              :label="`${item.packageName} / ${item.packageCode}`"
+              :value="item.id"
+            />
+          </el-select>
+        </el-form-item>
+        <div class="form-grid">
+          <el-form-item label="状态" prop="status">
+            <el-select v-model="subscriptionForm.status">
+              <el-option label="生效中" :value="1" />
+              <el-option label="待生效/停用" :value="0" />
+            </el-select>
+          </el-form-item>
+          <el-form-item label="到期时间" prop="expireTime">
+            <el-date-picker
+              v-model="subscriptionForm.expireTime"
+              type="datetime"
+              value-format="YYYY-MM-DDTHH:mm:ss"
+              placeholder="选择到期时间"
+            />
+          </el-form-item>
+        </div>
+      </el-form>
+      <template #footer>
+        <el-button @click="subscriptionDialogVisible = false">取消</el-button>
+        <el-button type="primary" :loading="savingSubscription" @click="submitSubscription">
+          保存订阅
+        </el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -165,10 +218,13 @@ import { computed, onMounted, ref } from "vue";
 import { ElMessage } from "element-plus";
 import type { FormInstance, FormRules } from "element-plus";
 import {
+  createSubscription,
   createPackageDefinition,
   fetchPackageFeatureOptions,
   fetchPackageDefinitions,
   fetchSubscriptions,
+  fetchTenants,
+  updateSubscription,
   updatePackageDefinition
 } from "../api/cloudpos";
 import { PACKAGE_FEATURES, splitFeatureCodes } from "../constants/packageFeatures";
@@ -192,11 +248,19 @@ interface PackageFeatureOption {
 interface SubscriptionItem {
   id: number;
   tenantId: number;
+  packageDefinitionId?: number;
   packageName: string;
   packageCode: string;
+  featureCodes: string[];
+  featureSummary: string;
   subscriptionPrice: number;
   status: number;
   expireTime?: string;
+}
+
+interface TenantItem {
+  id: number;
+  tenantName: string;
 }
 
 interface PackageFormState {
@@ -210,13 +274,24 @@ interface PackageFormState {
 
 const loading = ref(false);
 const saving = ref(false);
+const savingSubscription = ref(false);
 const packages = ref<PackageItem[]>([]);
 const subscriptions = ref<SubscriptionItem[]>([]);
+const tenants = ref<TenantItem[]>([]);
 const featureOptions = ref<PackageFeatureOption[]>([]);
 const dialogVisible = ref(false);
+const subscriptionDialogVisible = ref(false);
 const editingPackageId = ref<number | null>(null);
+const editingSubscriptionId = ref<number | null>(null);
 const formRef = ref<FormInstance>();
+const subscriptionFormRef = ref<FormInstance>();
 const form = ref<PackageFormState>(createFormState());
+const subscriptionForm = ref({
+  tenantId: null as number | null,
+  packageDefinitionId: null as number | null,
+  status: 1,
+  expireTime: defaultExpireTime()
+});
 
 const rules: FormRules<PackageFormState> = {
   packageName: [{ required: true, message: "请输入套餐名称", trigger: "blur" }],
@@ -225,6 +300,13 @@ const rules: FormRules<PackageFormState> = {
   featureCodes: [{ required: true, message: "请至少选择一个套餐能力", trigger: "change" }],
   sortOrder: [{ required: true, message: "请输入排序值", trigger: "change" }],
   status: [{ required: true, message: "请选择状态", trigger: "change" }]
+};
+
+const subscriptionRules: FormRules = {
+  tenantId: [{ required: true, message: "请选择租户", trigger: "change" }],
+  packageDefinitionId: [{ required: true, message: "请选择套餐", trigger: "change" }],
+  status: [{ required: true, message: "请选择状态", trigger: "change" }],
+  expireTime: [{ required: true, message: "请选择到期时间", trigger: "change" }]
 };
 
 const enabledCount = computed(() => packages.value.filter((item) => item.status === 1).length);
@@ -249,10 +331,11 @@ onMounted(() => {
 async function loadData() {
   loading.value = true;
   try {
-    const [packageData, subscriptionData, featureOptionData] = await Promise.all([
+    const [packageData, subscriptionData, featureOptionData, tenantData] = await Promise.all([
       fetchPackageDefinitions(),
       fetchSubscriptions(),
-      fetchPackageFeatureOptions()
+      fetchPackageFeatureOptions(),
+      fetchTenants()
     ]);
     packages.value = Array.isArray(packageData)
       ? packageData.map((item: Record<string, unknown>) => ({
@@ -270,8 +353,11 @@ async function loadData() {
       ? subscriptionData.map((item: Record<string, unknown>) => ({
           id: Number(item.id ?? 0),
           tenantId: Number(item.tenantId ?? 0),
+          packageDefinitionId: item.packageDefinitionId == null ? undefined : Number(item.packageDefinitionId),
           packageName: String(item.packageName ?? ""),
           packageCode: String(item.packageCode ?? ""),
+          featureCodes: splitFeatureCodes(item.featureCodes),
+          featureSummary: String(item.featureSummary ?? ""),
           subscriptionPrice: Number(item.subscriptionPrice ?? 0),
           status: Number(item.status ?? 0),
           expireTime: item.expireTime ? String(item.expireTime) : ""
@@ -281,6 +367,12 @@ async function loadData() {
       ? featureOptionData.map((item: Record<string, unknown>) => ({
           code: String(item.code ?? ""),
           label: String(item.label ?? "")
+        }))
+      : [];
+    tenants.value = Array.isArray(tenantData)
+      ? tenantData.map((item: Record<string, unknown>) => ({
+          id: Number(item.id ?? 0),
+          tenantName: String(item.tenantName ?? "")
         }))
       : [];
   } catch {
@@ -303,6 +395,63 @@ function openDialog(item?: PackageItem) {
       }
     : createFormState();
   dialogVisible.value = true;
+}
+
+function openSubscriptionDialog(item?: SubscriptionItem) {
+  editingSubscriptionId.value = item?.id ?? null;
+  const matchedPackage = item
+    ? packages.value.find((candidate) => candidate.id === item.packageDefinitionId || candidate.packageCode === item.packageCode)
+    : packages.value.find((candidate) => candidate.status === 1) ?? packages.value[0];
+  subscriptionForm.value = {
+    tenantId: item?.tenantId ?? null,
+    packageDefinitionId: matchedPackage?.id ?? null,
+    status: item?.status ?? 1,
+    expireTime: item?.expireTime ? item.expireTime.slice(0, 19) : defaultExpireTime()
+  };
+  subscriptionDialogVisible.value = true;
+}
+
+async function submitSubscription() {
+  const currentForm = subscriptionFormRef.value;
+  if (!currentForm) {
+    return;
+  }
+  const valid = await currentForm.validate().catch(() => false);
+  if (!valid || !subscriptionForm.value.tenantId || !subscriptionForm.value.packageDefinitionId) {
+    return;
+  }
+  const selectedPackage = packages.value.find((item) => item.id === subscriptionForm.value.packageDefinitionId);
+  if (!selectedPackage) {
+    ElMessage.warning("请选择有效套餐。");
+    return;
+  }
+  const payload = {
+    tenantId: subscriptionForm.value.tenantId,
+    packageDefinitionId: selectedPackage.id,
+    packageName: selectedPackage.packageName,
+    packageCode: selectedPackage.packageCode,
+    subscriptionPrice: selectedPackage.packagePrice,
+    featureCodes: selectedPackage.featureCodes.join(","),
+    featureSummary: selectedPackage.featureSummary,
+    status: subscriptionForm.value.status,
+    expireTime: subscriptionForm.value.expireTime
+  };
+  savingSubscription.value = true;
+  try {
+    if (editingSubscriptionId.value) {
+      await updateSubscription(editingSubscriptionId.value, payload);
+      ElMessage.success("租户订阅已更新。");
+    } else {
+      await createSubscription(payload);
+      ElMessage.success("租户订阅已创建。");
+    }
+    subscriptionDialogVisible.value = false;
+    await loadData();
+  } catch (error) {
+    ElMessage.error(requestErrorMessage(error, "租户订阅保存失败，请检查是否有权限。"));
+  } finally {
+    savingSubscription.value = false;
+  }
 }
 
 async function submitForm() {
@@ -433,6 +582,12 @@ function featureLabel(code: string) {
 
 function formatDateTime(value?: string) {
   return value ? value.replace("T", " ") : "-";
+}
+
+function defaultExpireTime() {
+  const date = new Date();
+  date.setFullYear(date.getFullYear() + 1);
+  return date.toISOString().slice(0, 19);
 }
 </script>
 

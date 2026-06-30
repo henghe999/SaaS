@@ -20,6 +20,7 @@ import com.cloudpos.platform.entity.TenantEntity;
 import com.cloudpos.platform.entity.TenantSubscriptionEntity;
 import com.cloudpos.platform.mapper.PackageDefinitionMapper;
 import com.cloudpos.platform.mapper.SystemConfigMapper;
+import com.cloudpos.platform.mapper.TenantCleanupMapper;
 import com.cloudpos.platform.mapper.TenantMapper;
 import com.cloudpos.platform.mapper.TenantSubscriptionMapper;
 import com.cloudpos.platform.service.TenantService;
@@ -34,6 +35,7 @@ public class TenantServiceImpl extends ServiceImpl<TenantMapper, TenantEntity> i
 
     private static final int TENANT_STATUS_ACTIVE = 1;
     private static final int TENANT_STATUS_PENDING = 0;
+    private static final int TENANT_STATUS_FROZEN = 2;
     private static final int SUBSCRIPTION_STATUS_ACTIVE = 1;
     private static final int SUBSCRIPTION_STATUS_DISABLED = 0;
     private static final int DEFAULT_TRIAL_DAYS = 30;
@@ -66,6 +68,7 @@ public class TenantServiceImpl extends ServiceImpl<TenantMapper, TenantEntity> i
     private final PackageDefinitionMapper packageDefinitionMapper;
     private final SystemConfigMapper systemConfigMapper;
     private final TenantSubscriptionMapper tenantSubscriptionMapper;
+    private final TenantCleanupMapper tenantCleanupMapper;
     private final RoleMapper roleMapper;
     private final PermissionMapper permissionMapper;
     private final UserMapper userMapper;
@@ -75,6 +78,7 @@ public class TenantServiceImpl extends ServiceImpl<TenantMapper, TenantEntity> i
     public TenantServiceImpl(PackageDefinitionMapper packageDefinitionMapper,
                              SystemConfigMapper systemConfigMapper,
                              TenantSubscriptionMapper tenantSubscriptionMapper,
+                             TenantCleanupMapper tenantCleanupMapper,
                              RoleMapper roleMapper,
                              PermissionMapper permissionMapper,
                              UserMapper userMapper,
@@ -83,6 +87,7 @@ public class TenantServiceImpl extends ServiceImpl<TenantMapper, TenantEntity> i
         this.packageDefinitionMapper = packageDefinitionMapper;
         this.systemConfigMapper = systemConfigMapper;
         this.tenantSubscriptionMapper = tenantSubscriptionMapper;
+        this.tenantCleanupMapper = tenantCleanupMapper;
         this.roleMapper = roleMapper;
         this.permissionMapper = permissionMapper;
         this.userMapper = userMapper;
@@ -157,6 +162,44 @@ public class TenantServiceImpl extends ServiceImpl<TenantMapper, TenantEntity> i
         syncTenantRoleStatus(id, request.getStatus());
         syncTenantUserStatus(id, request.getStatus());
         return tenant;
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void deleteTenant(Long id) {
+        TenantEntity tenant = getById(id);
+        if (tenant == null) {
+            throw new BusinessException("tenant not found");
+        }
+        if (tenant.getStatus() == null || tenant.getStatus() != TENANT_STATUS_FROZEN) {
+            throw new BusinessException("only frozen tenants can be deleted");
+        }
+
+        tenantCleanupMapper.deleteUserRolesByTenantId(id);
+        tenantCleanupMapper.deleteRolePermissionsByTenantId(id);
+        tenantCleanupMapper.deleteOrderItemsByTenantId(id);
+        tenantCleanupMapper.deletePaymentsByTenantId(id);
+        tenantCleanupMapper.deleteRefundsByTenantId(id);
+        tenantCleanupMapper.deleteOrdersByTenantId(id);
+        tenantCleanupMapper.deleteCouponsByTenantId(id);
+        tenantCleanupMapper.deleteCouponTemplatesByTenantId(id);
+        tenantCleanupMapper.deleteProductSkusByTenantId(id);
+        tenantCleanupMapper.deleteProductsByTenantId(id);
+        tenantCleanupMapper.deleteCategoriesByTenantId(id);
+        tenantCleanupMapper.deleteMemberPointsLogsByTenantId(id);
+        tenantCleanupMapper.deleteMemberLevelsByTenantId(id);
+        tenantCleanupMapper.deleteMembersByTenantId(id);
+        tenantCleanupMapper.deleteShiftHandoversByTenantId(id);
+        tenantCleanupMapper.deletePromotionsByTenantId(id);
+        tenantCleanupMapper.deleteDailyReportsByTenantId(id);
+        tenantCleanupMapper.deleteStoreSettingsByTenantId(id);
+        tenantCleanupMapper.deleteUsersByTenantId(id);
+        tenantCleanupMapper.deleteRolesByTenantId(id);
+        tenantCleanupMapper.deleteSubscriptionsByTenantId(id);
+        int deletedRows = tenantCleanupMapper.deleteTenantById(id);
+        if (deletedRows == 0) {
+            throw new BusinessException("tenant delete failed");
+        }
     }
 
     @Override

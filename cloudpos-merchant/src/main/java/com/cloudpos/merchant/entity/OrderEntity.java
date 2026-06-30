@@ -26,4 +26,10 @@ public class OrderEntity extends TenantScopedEntity {
 
     @TableField(exist = false)
     private String cashierAccount;
+
+    @TableField(exist = false)
+    private String memberName;
+
+    @TableField(exist = false)
+    private String memberPhone;
 }

@@ -2,6 +2,7 @@ package com.cloudpos.merchant.service.impl;
 
 import com.cloudpos.common.exception.BusinessException;
 import com.cloudpos.framework.context.TenantContextHolder;
+import com.cloudpos.merchant.mapper.DailyReportMapper;
 import com.cloudpos.merchant.mapper.ReportMapper;
 import com.cloudpos.merchant.service.ReportService;
 import com.cloudpos.merchant.vo.DailyTrendResponse;
@@ -20,6 +21,7 @@ import org.springframework.stereotype.Service;
 public class ReportServiceImpl implements ReportService {
 
     private final ReportMapper reportMapper;
+    private final DailyReportMapper dailyReportMapper;
 
     @Override
     public ReportOverviewResponse overview(LocalDate startDate, LocalDate endDate) {
@@ -34,7 +36,18 @@ public class ReportServiceImpl implements ReportService {
 
     @Override
     public List<DailyTrendResponse> dailyTrend(LocalDate startDate, LocalDate endDate) {
-        return reportMapper.queryDailyTrend(currentTenantId(), toStart(startDate), toEnd(endDate));
+        Long tenantId = currentTenantId();
+        LocalDate start = startDate == null ? LocalDate.now().minusDays(6) : startDate;
+        LocalDate end = endDate == null ? LocalDate.now() : endDate;
+        if (start.isAfter(end)) {
+            throw new BusinessException("start date cannot be after end date");
+        }
+        LocalDate current = start;
+        while (!current.isAfter(end)) {
+            dailyReportMapper.refreshForDate(tenantId, current);
+            current = current.plusDays(1);
+        }
+        return dailyReportMapper.queryDailyTrend(tenantId, start, end);
     }
 
     @Override

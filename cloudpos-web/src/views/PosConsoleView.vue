@@ -38,20 +38,31 @@
           </el-tag>
         </div>
         <div class="product-grid">
-          <button
+          <article
             v-for="product in filteredProducts"
             :key="product.id"
             class="product-card"
-            type="button"
-            @click="addToCart(product)"
           >
             <strong>{{ product.productName }}</strong>
             <span>条码 {{ product.barcode }}</span>
             <div class="product-card__meta">
               <small>库存 {{ product.stock }}</small>
-              <b>¥ {{ product.price }}</b>
+              <b>¥ {{ Number(product.price).toFixed(2) }}</b>
             </div>
-          </button>
+            <div class="sku-list">
+              <button
+                v-for="sku in enabledSkus(product)"
+                :key="sku.id"
+                type="button"
+                class="sku-chip"
+                :disabled="sku.stock <= 0"
+                @click="addToCart(product, sku)"
+              >
+                <span>{{ sku.skuName }}</span>
+                <small>¥ {{ sku.price.toFixed(2) }} / 库存 {{ sku.stock }}</small>
+              </button>
+            </div>
+          </article>
         </div>
       </section>
 
@@ -103,10 +114,10 @@
 
       <div class="cart-list">
         <div v-if="cartItems.length === 0" class="empty">还没有加入商品。</div>
-        <div v-for="item in cartItems" :key="item.id" class="cart-item">
+        <div v-for="item in cartItems" :key="item.cartKey" class="cart-item">
           <div>
             <strong>{{ item.productName }}</strong>
-            <span>¥ {{ item.price }} / 件</span>
+            <span>{{ item.skuName }} · ¥ {{ item.price }} / 件</span>
           </div>
           <div class="cart-item__actions">
             <el-input-number
@@ -208,6 +219,16 @@ interface ProductItem {
   barcode: string;
   price: number;
   stock: number;
+  skus: ProductSkuItem[];
+}
+
+interface ProductSkuItem {
+  id: number;
+  skuCode: string;
+  skuName: string;
+  price: number;
+  stock: number;
+  status: number;
 }
 
 interface MemberItem {
@@ -225,7 +246,17 @@ interface CouponItem {
   discountAmount: number;
 }
 
-interface CartItem extends ProductItem {
+interface CartItem {
+  cartKey: string;
+  id: number;
+  categoryId: number;
+  productName: string;
+  barcode: string;
+  skuId: number;
+  skuCode: string;
+  skuName: string;
+  price: number;
+  stock: number;
   quantity: number;
 }
 
@@ -286,7 +317,8 @@ const eligibleCoupons = computed(() => coupons.value.filter((item) => isCouponEl
 const filteredProducts = computed(() =>
   products.value.filter((item) => {
     const matchCategory = selectedCategory.value === "all" || item.categoryId === selectedCategory.value;
-    const content = `${item.productName}${item.barcode}`.toLowerCase();
+    const skuContent = item.skus.map((sku) => `${sku.skuCode}${sku.skuName}`).join("");
+    const content = `${item.productName}${item.barcode}${skuContent}`.toLowerCase();
     const matchKeyword = !keyword.value || content.includes(keyword.value.toLowerCase());
     return matchCategory && matchKeyword;
   })
@@ -386,12 +418,16 @@ function syncSelectedCouponEligibility() {
   }
 }
 
-function addToCart(product: ProductItem) {
-  if (product.stock <= 0) {
-    ElMessage.warning("该商品库存为 0，无法加入购物车。");
+function enabledSkus(product: ProductItem) {
+  return product.skus.filter((sku) => sku.status === 1);
+}
+
+function addToCart(product: ProductItem, sku: ProductSkuItem) {
+  if (sku.stock <= 0) {
+    ElMessage.warning("该规格库存为 0，无法加入购物车。");
     return;
   }
-  const existing = cartItems.value.find((item) => item.id === product.id);
+  const existing = cartItems.value.find((item) => item.id === product.id && item.skuId === sku.id);
   if (existing) {
     if (existing.quantity < existing.stock) {
       existing.quantity += 1;
@@ -399,7 +435,19 @@ function addToCart(product: ProductItem) {
     void refreshPreview();
     return;
   }
-  cartItems.value.push({ ...product, quantity: 1 });
+  cartItems.value.push({
+    cartKey: `${product.id}-${sku.id}`,
+    id: product.id,
+    categoryId: product.categoryId,
+    productName: product.productName,
+    barcode: product.barcode,
+    skuId: sku.id,
+    skuCode: sku.skuCode,
+    skuName: sku.skuName,
+    price: sku.price,
+    stock: sku.stock,
+    quantity: 1
+  });
   void refreshPreview();
 }
 
@@ -407,9 +455,31 @@ function updateProducts(productData: any[]) {
   products.value = productData.map((item: any) => ({
     ...item,
     price: Number(item.price),
-    stock: Number(item.stock)
+    stock: Number(item.stock),
+    skus: normalizeProductSkus(item)
   }));
   syncCartStockLimits();
+}
+
+function normalizeProductSkus(item: any): ProductSkuItem[] {
+  const skus = Array.isArray(item.skus) && item.skus.length > 0
+    ? item.skus
+    : [{
+        id: item.id,
+        skuCode: item.barcode,
+        skuName: "默认规格",
+        price: item.price,
+        stock: item.stock,
+        status: item.status
+      }];
+  return skus.map((sku: any) => ({
+    id: Number(sku.id ?? 0),
+    skuCode: String(sku.skuCode ?? item.barcode ?? ""),
+    skuName: String(sku.skuName ?? "默认规格"),
+    price: Number(sku.price ?? item.price ?? 0),
+    stock: Number(sku.stock ?? 0),
+    status: Number(sku.status ?? 1)
+  }));
 }
 
 async function refreshProducts() {
@@ -462,11 +532,17 @@ function applyMemberCheckoutResult(memberId: number, orderResponse: any, paidByM
   member.points += Math.floor(payAmount);
 }
 
-function applySoldStock(items: Array<{ productId: number; quantity: number }>) {
+function applySoldStock(items: Array<{ productId: number; skuId?: number; quantity: number }>) {
   items.forEach((item) => {
     const product = products.value.find((candidate) => candidate.id === item.productId);
     if (product) {
-      product.stock = Math.max(Number(product.stock) - item.quantity, 0);
+      const sku = product.skus.find((candidate) => candidate.id === item.skuId);
+      if (sku) {
+        sku.stock = Math.max(Number(sku.stock) - item.quantity, 0);
+      }
+      product.stock = product.skus
+        .filter((candidate) => candidate.status === 1)
+        .reduce((sum, candidate) => sum + Number(candidate.stock ?? 0), 0);
     }
   });
   syncCartStockLimits();
@@ -479,12 +555,20 @@ function syncCartStockLimits() {
     if (!latestProduct) {
       return;
     }
-    const stock = Math.max(Number(latestProduct.stock ?? 0), 0);
+    const latestSku = latestProduct.skus.find((sku) => sku.id === item.skuId);
+    if (!latestSku) {
+      return;
+    }
+    const stock = Math.max(Number(latestSku.stock ?? 0), 0);
     const quantity = Math.min(Math.max(Math.floor(Number(item.quantity ?? 0)), 0), stock);
     if (quantity > 0) {
       syncedItems.push({
         ...item,
-        ...latestProduct,
+        productName: latestProduct.productName,
+        barcode: latestProduct.barcode,
+        skuCode: latestSku.skuCode,
+        skuName: latestSku.skuName,
+        price: latestSku.price,
         stock,
         quantity
       });
@@ -496,17 +580,17 @@ function syncCartStockLimits() {
 function updateCartQuantity(item: CartItem, value: number | undefined) {
   const quantity = Math.floor(Number(value ?? 0));
   if (!Number.isFinite(quantity) || quantity <= 0) {
-    removeCartItem(item.id);
+    removeCartItem(item.id, item.skuId);
     return;
   }
   item.quantity = Math.min(quantity, Math.max(Number(item.stock ?? 0), 0));
   if (item.quantity <= 0) {
-    removeCartItem(item.id);
+    removeCartItem(item.id, item.skuId);
   }
 }
 
-function removeCartItem(productId: number) {
-  cartItems.value = cartItems.value.filter((item) => item.id !== productId);
+function removeCartItem(productId: number, skuId?: number) {
+  cartItems.value = cartItems.value.filter((item) => item.id !== productId || (skuId != null && item.skuId !== skuId));
 }
 
 function clearCart() {
@@ -532,6 +616,7 @@ async function submitOrder() {
       .filter((item) => item.quantity > 0)
       .map((item) => ({
         productId: item.id,
+        skuId: item.skuId,
         quantity: item.quantity
       }));
     if (orderItems.length === 0) {
@@ -580,6 +665,7 @@ async function refreshPreview() {
     .filter((item) => item.quantity > 0)
     .map((item) => ({
       productId: item.id,
+      skuId: item.skuId,
       quantity: item.quantity
     }));
   if (previewItems.length === 0) {
@@ -777,7 +863,6 @@ function goShiftPage() {
   border: 1px solid var(--line-soft);
   border-radius: 20px;
   background: #fff;
-  cursor: pointer;
   transition: transform 0.18s ease, box-shadow 0.18s ease;
 }
 
@@ -803,6 +888,33 @@ function goShiftPage() {
   justify-content: space-between;
   align-items: center;
   margin-top: 14px;
+}
+
+.sku-list {
+  display: grid;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.sku-chip {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid rgba(13, 111, 97, 0.14);
+  border-radius: 14px;
+  background: rgba(13, 111, 97, 0.06);
+  color: var(--brand-deep);
+  text-align: left;
+  cursor: pointer;
+}
+
+.sku-chip:disabled {
+  cursor: not-allowed;
+  opacity: 0.48;
+}
+
+.sku-chip span,
+.sku-chip small {
+  display: block;
 }
 
 .cart-list {

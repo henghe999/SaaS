@@ -8,7 +8,16 @@
         </div>
         <div class="hero-actions">
           <el-button type="primary" @click="openProductDialog()">新增商品</el-button>
+          <el-button plain :loading="downloadingTemplate" @click="handleDownloadTemplate">下载模板</el-button>
+          <el-button plain :loading="importingProducts" @click="triggerImport">导入商品</el-button>
           <el-button plain @click="loadData">刷新数据</el-button>
+          <input
+            ref="importFileInput"
+            class="hidden-input"
+            type="file"
+            accept=".xlsx,.xls"
+            @change="handleImportFileChange"
+          />
         </div>
       </div>
       <div class="hero-stats">
@@ -39,20 +48,22 @@
           </div>
           <el-button type="primary" plain @click="openCategoryDialog()">新增分类</el-button>
         </div>
-        <el-table v-loading="loading" :data="categories" stripe row-key="id">
+        <el-table v-loading="loading" :data="categories" stripe row-key="id" class="category-table aligned-table">
           <el-table-column prop="categoryName" label="分类名称" min-width="130" />
-          <el-table-column prop="sortOrder" label="排序" width="80" />
-          <el-table-column label="状态" width="90">
+          <el-table-column prop="sortOrder" label="排序" width="80" align="center" />
+          <el-table-column label="状态" width="90" align="center">
             <template #default="{ row }">
               <el-tag :type="row.status === 1 ? 'success' : 'info'">
                 {{ row.status === 1 ? "启用" : "停用" }}
               </el-tag>
             </template>
           </el-table-column>
-          <el-table-column label="操作" width="130" fixed="right">
+          <el-table-column label="操作" width="154" fixed="right" align="right">
             <template #default="{ row }">
-              <el-button text @click="openCategoryDialog(row)">编辑</el-button>
-              <el-button text type="danger" @click="handleDeleteCategory(row)">删除</el-button>
+              <div class="table-actions table-actions--right">
+                <el-button text @click="openCategoryDialog(row)">编辑</el-button>
+                <el-button text type="danger" @click="handleDeleteCategory(row)">删除</el-button>
+              </div>
             </template>
           </el-table-column>
         </el-table>
@@ -84,7 +95,7 @@
           </div>
         </div>
 
-        <el-table v-loading="loadingProducts" :data="filteredProducts" stripe row-key="id">
+        <el-table v-loading="loadingProducts" :data="filteredProducts" stripe row-key="id" class="aligned-table">
           <el-table-column prop="productName" label="商品名" min-width="170" />
           <el-table-column label="分类" min-width="130">
             <template #default="{ row }">{{ categoryName(row.categoryId) }}</template>
@@ -96,22 +107,24 @@
           <el-table-column label="成本" min-width="100">
             <template #default="{ row }">¥ {{ formatMoney(row.costPrice) }}</template>
           </el-table-column>
-          <el-table-column label="库存" min-width="110">
+          <el-table-column label="库存" min-width="110" align="center">
             <template #default="{ row }">
               <el-tag :type="row.stock < 10 ? 'warning' : 'success'">{{ row.stock }}</el-tag>
             </template>
           </el-table-column>
-          <el-table-column label="状态" min-width="100">
+          <el-table-column label="状态" min-width="100" align="center">
             <template #default="{ row }">
               <el-tag :type="row.status === 1 ? 'success' : 'info'">
                 {{ row.status === 1 ? "上架" : "下架" }}
               </el-tag>
             </template>
           </el-table-column>
-          <el-table-column label="操作" width="170" fixed="right">
+          <el-table-column label="操作" width="170" fixed="right" align="right">
             <template #default="{ row }">
-              <el-button text @click="openProductDialog(row)">编辑</el-button>
-              <el-button text type="danger" @click="handleDeleteProduct(row)">删除</el-button>
+              <div class="table-actions table-actions--right">
+                <el-button text @click="openProductDialog(row)">编辑</el-button>
+                <el-button text type="danger" @click="handleDeleteProduct(row)">删除</el-button>
+              </div>
             </template>
           </el-table-column>
         </el-table>
@@ -169,16 +182,18 @@
           </el-form-item>
         </div>
         <div class="form-grid">
-          <el-form-item label="售价" prop="price">
-            <el-input-number v-model="productForm.price" :min="0" :step="1" :precision="2" />
+          <el-form-item label="展示价">
+            <el-input-number v-model="productSummary.price" :min="0" :step="1" :precision="2" disabled />
+            <small class="form-tip">自动取第一个启用规格的售价。</small>
           </el-form-item>
           <el-form-item label="成本价">
             <el-input-number v-model="productForm.costPrice" :min="0" :step="1" :precision="2" />
           </el-form-item>
         </div>
         <div class="form-grid">
-          <el-form-item label="库存" prop="stock">
-            <el-input-number v-model="productForm.stock" :min="0" :step="1" />
+          <el-form-item label="库存汇总">
+            <el-input-number v-model="productSummary.stock" :min="0" :step="1" disabled />
+            <small class="form-tip">库存由启用规格自动汇总。</small>
           </el-form-item>
           <el-form-item label="状态" prop="status">
             <el-select v-model="productForm.status">
@@ -187,6 +202,51 @@
             </el-select>
           </el-form-item>
         </div>
+        <el-form-item label="商品规格">
+          <div class="sku-editor">
+            <div class="sku-editor__head">
+              <span>POS 将按规格售价和库存下单扣减。</span>
+              <el-button type="primary" plain @click="addSkuRow">新增规格</el-button>
+            </div>
+            <el-table :data="productForm.skus" border row-key="rowKey" class="aligned-table">
+              <el-table-column label="规格编码" min-width="150">
+                <template #default="{ row }">
+                  <el-input v-model="row.skuCode" placeholder="例如：COFFEE-L" />
+                </template>
+              </el-table-column>
+              <el-table-column label="规格名称" min-width="130">
+                <template #default="{ row }">
+                  <el-input v-model="row.skuName" placeholder="例如：大杯" />
+                </template>
+              </el-table-column>
+              <el-table-column label="售价" min-width="120">
+                <template #default="{ row }">
+                  <el-input-number v-model="row.price" :min="0" :precision="2" :step="1" />
+                </template>
+              </el-table-column>
+              <el-table-column label="库存" min-width="110">
+                <template #default="{ row }">
+                  <el-input-number v-model="row.stock" :min="0" :step="1" />
+                </template>
+              </el-table-column>
+              <el-table-column label="状态" width="110" align="center">
+                <template #default="{ row }">
+                  <el-select v-model="row.status">
+                    <el-option label="启用" :value="1" />
+                    <el-option label="停用" :value="0" />
+                  </el-select>
+                </template>
+              </el-table-column>
+              <el-table-column label="操作" width="90" align="center">
+                <template #default="{ $index }">
+                  <el-button text type="danger" :disabled="productForm.skus.length <= 1" @click="removeSkuRow($index)">
+                    删除
+                  </el-button>
+                </template>
+              </el-table-column>
+            </el-table>
+          </div>
+        </el-form-item>
       </el-form>
       <template #footer>
         <el-button @click="productDialogVisible = false">取消</el-button>
@@ -207,8 +267,10 @@ import {
   createProduct,
   deleteCategory,
   deleteProduct,
+  downloadProductImportTemplate,
   fetchCategories,
   fetchProducts,
+  importProducts,
   updateCategory,
   updateProduct
 } from "../api/cloudpos";
@@ -230,6 +292,17 @@ interface ProductItem {
   stock: number;
   imageUrl: string;
   status: number;
+  skus: ProductSkuItem[];
+}
+
+interface ProductSkuItem {
+  id?: number;
+  rowKey: string;
+  skuCode: string;
+  skuName: string;
+  price: number;
+  stock: number;
+  status: number;
 }
 
 interface CategoryFormState {
@@ -247,14 +320,18 @@ interface ProductFormState {
   stock: number;
   imageUrl: string;
   status: number;
+  skus: ProductSkuItem[];
 }
 
 const loading = ref(false);
 const loadingProducts = ref(false);
 const savingCategory = ref(false);
 const savingProduct = ref(false);
+const downloadingTemplate = ref(false);
+const importingProducts = ref(false);
 const categories = ref<CategoryItem[]>([]);
 const products = ref<ProductItem[]>([]);
+const importFileInput = ref<HTMLInputElement>();
 const selectedCategoryId = ref(0);
 const filters = ref<{ keyword: string; status: number | "all" }>({
   keyword: "",
@@ -288,6 +365,14 @@ const enabledCategories = computed(() => categories.value.filter((item) => item.
 const enabledCategoryCount = computed(() => enabledCategories.value.length);
 const enabledProductCount = computed(() => products.value.filter((item) => item.status === 1).length);
 const lowStockCount = computed(() => products.value.filter((item) => item.stock < 10).length);
+const productSummary = computed(() => {
+  const enabledSkus = productForm.value.skus.filter((item) => item.status === 1);
+  const firstSku = enabledSkus[0] ?? productForm.value.skus[0];
+  return {
+    price: Number(firstSku?.price ?? productForm.value.price ?? 0),
+    stock: enabledSkus.reduce((sum, item) => sum + Number(item.stock ?? 0), 0)
+  };
+});
 const categoryMap = computed(() => {
   const map = new Map<number, string>();
   categories.value.forEach((item) => map.set(item.id, item.categoryName));
@@ -344,7 +429,8 @@ async function loadProducts() {
           costPrice: Number(item.costPrice ?? 0),
           stock: Number(item.stock ?? 0),
           imageUrl: String(item.imageUrl ?? ""),
-          status: Number(item.status ?? 0)
+          status: Number(item.status ?? 0),
+          skus: normalizeSkuRows(item.skus, item)
         }))
       : [];
   } catch {
@@ -382,7 +468,8 @@ function openProductDialog(item?: ProductItem) {
         costPrice: Number(item.costPrice ?? 0),
         stock: Number(item.stock ?? 0),
         imageUrl: item.imageUrl ?? "",
-        status: item.status
+        status: item.status,
+        skus: item.skus.map((sku) => ({ ...sku, rowKey: createRowKey() }))
       }
     : createProductFormState();
   productDialogVisible.value = true;
@@ -424,16 +511,27 @@ async function submitProduct() {
   if (!valid || productForm.value.categoryId == null) {
     return;
   }
+  if (!validateSkuRows()) {
+    return;
+  }
   savingProduct.value = true;
   const payload = {
     categoryId: productForm.value.categoryId,
     productName: productForm.value.productName,
     barcode: productForm.value.barcode,
-    price: Number(productForm.value.price ?? 0),
+    price: productSummary.value.price,
     costPrice: Number(productForm.value.costPrice ?? 0),
-    stock: Number(productForm.value.stock ?? 0),
+    stock: productSummary.value.stock,
     imageUrl: productForm.value.imageUrl,
-    status: productForm.value.status
+    status: productForm.value.status,
+    skus: productForm.value.skus.map((sku) => ({
+      id: sku.id,
+      skuCode: sku.skuCode.trim(),
+      skuName: sku.skuName.trim(),
+      price: Number(sku.price ?? 0),
+      stock: Number(sku.stock ?? 0),
+      status: Number(sku.status ?? 0)
+    }))
   };
   try {
     if (editingProductId.value) {
@@ -450,6 +548,75 @@ async function submitProduct() {
   } finally {
     savingProduct.value = false;
   }
+}
+
+async function handleDownloadTemplate() {
+  downloadingTemplate.value = true;
+  try {
+    await downloadProductImportTemplate();
+    ElMessage.success("导入模板已开始下载。");
+  } catch {
+    ElMessage.error("模板下载失败，请确认后端服务和商品权限。");
+  } finally {
+    downloadingTemplate.value = false;
+  }
+}
+
+function triggerImport() {
+  importFileInput.value?.click();
+}
+
+async function handleImportFileChange(event: Event) {
+  const input = event.target as HTMLInputElement;
+  const file = input.files?.[0];
+  input.value = "";
+  if (!file) {
+    return;
+  }
+  importingProducts.value = true;
+  try {
+    const result = await importProducts(file);
+    ElMessage.success(`导入完成：共 ${Number(result?.totalCount ?? 0)} 行，成功 ${Number(result?.successCount ?? 0)} 个商品。`);
+    await loadProducts();
+  } catch (error) {
+    ElMessage.error(error instanceof Error && error.message ? error.message : "商品导入失败，请检查模板内容。");
+  } finally {
+    importingProducts.value = false;
+  }
+}
+
+function addSkuRow() {
+  productForm.value.skus.push(createSkuRow(productForm.value.skus.length + 1, productForm.value.barcode, productSummary.value.price));
+}
+
+function removeSkuRow(index: number) {
+  productForm.value.skus.splice(index, 1);
+}
+
+function validateSkuRows() {
+  if (productForm.value.skus.length === 0) {
+    ElMessage.warning("请至少保留一个商品规格。");
+    return false;
+  }
+  const seenCodes = new Set<string>();
+  for (const sku of productForm.value.skus) {
+    sku.skuCode = sku.skuCode.trim();
+    sku.skuName = sku.skuName.trim();
+    if (!sku.skuCode || !sku.skuName) {
+      ElMessage.warning("规格编码和规格名称不能为空。");
+      return false;
+    }
+    if (seenCodes.has(sku.skuCode)) {
+      ElMessage.warning(`规格编码重复：${sku.skuCode}`);
+      return false;
+    }
+    seenCodes.add(sku.skuCode);
+  }
+  if (!productForm.value.skus.some((sku) => sku.status === 1)) {
+    ElMessage.warning("至少需要启用一个规格。");
+    return false;
+  }
+  return true;
 }
 
 async function handleDeleteCategory(item: CategoryItem) {
@@ -514,7 +681,8 @@ function createProductFormState(): ProductFormState {
     costPrice: 0,
     stock: 0,
     imageUrl: "",
-    status: 1
+    status: 1,
+    skus: [createSkuRow(1, "", 0)]
   };
 }
 
@@ -527,8 +695,47 @@ function createEmptyProductFormState(): ProductFormState {
     costPrice: 0,
     stock: 0,
     imageUrl: "",
+    status: 1,
+    skus: [createSkuRow(1, "", 0)]
+  };
+}
+
+function normalizeSkuRows(value: unknown, product: Record<string, unknown>): ProductSkuItem[] {
+  if (Array.isArray(value) && value.length > 0) {
+    return value.map((item: Record<string, unknown>) => ({
+      id: item.id == null ? undefined : Number(item.id),
+      rowKey: createRowKey(),
+      skuCode: String(item.skuCode ?? ""),
+      skuName: String(item.skuName ?? "默认规格"),
+      price: Number(item.price ?? product.price ?? 0),
+      stock: Number(item.stock ?? 0),
+      status: Number(item.status ?? 1)
+    }));
+  }
+  return [{
+    rowKey: createRowKey(),
+    skuCode: String(product.barcode ?? ""),
+    skuName: "默认规格",
+    price: Number(product.price ?? 0),
+    stock: Number(product.stock ?? 0),
+    status: Number(product.status ?? 1)
+  }];
+}
+
+function createSkuRow(index: number, barcodeValue: string, priceValue: number): ProductSkuItem {
+  const barcode = barcodeValue?.trim();
+  return {
+    rowKey: createRowKey(),
+    skuCode: barcode ? `${barcode}-${index}` : `SKU-${Date.now()}-${index}`,
+    skuName: index === 1 ? "默认规格" : `规格${index}`,
+    price: Number(priceValue ?? 0),
+    stock: 0,
     status: 1
   };
+}
+
+function createRowKey() {
+  return `row-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 }
 </script>
 
@@ -558,6 +765,30 @@ function createEmptyProductFormState(): ProductFormState {
   justify-content: space-between;
   gap: 18px;
   align-items: flex-start;
+}
+
+.hidden-input {
+  display: none;
+}
+
+.form-tip {
+  display: block;
+  margin-top: 6px;
+  color: var(--ink-soft);
+}
+
+.sku-editor {
+  width: 100%;
+  display: grid;
+  gap: 12px;
+}
+
+.sku-editor__head {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  align-items: center;
+  color: var(--ink-soft);
 }
 
 .product-hero h3,
@@ -611,6 +842,15 @@ function createEmptyProductFormState(): ProductFormState {
 .category-panel {
   position: sticky;
   top: 18px;
+}
+
+.category-table :deep(.cell) {
+  line-height: 1.5;
+}
+
+.category-table :deep(th.el-table__cell),
+.category-table :deep(td.el-table__cell) {
+  vertical-align: middle;
 }
 
 .panel-actions {

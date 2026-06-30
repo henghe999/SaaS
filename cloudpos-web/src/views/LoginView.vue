@@ -177,6 +177,7 @@ async function handleLogin() {
       roleCode: result.roleCode,
       packageName: result.packageName ?? "",
       packageCode: result.packageCode ?? "",
+      authorities: result.authorities ?? [],
       featureCodes: result.featureCodes ?? []
     });
     router.push(resolveHomePath(result.roleCode, result.featureCodes ?? []));

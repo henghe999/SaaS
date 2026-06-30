@@ -12,17 +12,17 @@ CloudPOS 是基于 Spring Boot + MyBatis-Plus + Spring Security + JWT + Vue 3 �
   - 租户订阅
 - 商户管理端
   - 商户总览
-  - 商品分类、商品管理、导入模板、商品导入
+  - 商品分类、商品管理、SKU 多规格、导入模板、商品导入
   - 员工管理
   - 会员管理、会员充值
-  - 订单查询、订单导出、退款
+  - 订单高级查询、订单详情、订单导出、退款
   - 优惠券模板、发券、会员优惠券
   - 促销活动
-  - 经营报表
+  - 经营报表、日报表落库
   - 店铺设置
 - POS 收银台
   - 收银登录
-  - 订单预览与创建
+  - SKU 规格选择、订单预览与创建
   - 会员识别、优惠券识别
   - 交班结算
 
@@ -84,6 +84,18 @@ mysql --default-character-set=utf8mb4 -u root -p cloudpos -e "source /SaaS/sql/d
 ```powershell
 mysql --default-character-set=utf8mb4 -u root -p -e "source SaaS/sql/init.sql; source /SaaS/sql/data.sql;"
 ```
+
+如果你是在旧数据库上升级本次 SKU / 日报表功能，而不是重建数据库，请先备份数据库，再执行升级补丁：
+
+```powershell
+mysql --default-character-set=utf8mb4 -u root -p cloudpos -e "source /SaaS/sql/patch_sku_daily_report.sql"
+```
+
+说明：
+
+- `t_product.stock` 当前作为 SKU 启用库存汇总缓存，真实扣减以 `t_product_sku.stock` 为准。
+- 旧商品会自动补一条“默认规格”，旧订单明细会尽量回填默认 SKU 信息。
+- 全新初始化无需额外执行补丁，`init.sql` 与 `data.sql` 已包含 SKU 和日报表结构。
 
 ## 默认账号
 
@@ -179,7 +191,7 @@ npm run dev
 ```powershell
 cd .\cloudpos-web
 \nodejs\npm.cmd install
-\nodejs\npm.cmd run devS
+\nodejs\npm.cmd run dev
 ```
 
 前端默认监听：
@@ -298,13 +310,14 @@ Get-NetTCPConnection -LocalPort 5173,8080,8081 -State Listen
 - 商户管理员登录成功
 - 收银员登录成功
 - 角色返回 `roleCode`
-- 商户端与 POS 收银台按角色分流
+- 商户端与 POS 收银台按角色、权限和套餐功能分流
+- 商品 SKU 新增、编辑、导入、POS 选择与下单库存扣减链路通过构建校验
+- 订单高级查询、导出、退款和日报表刷新链路通过后端测试
 - `401/403` 返回语义符合规范
 - 前端 `npm run build` 通过
-- 后端多模块 Maven 构建通过
+- 后端 `mvn test` 通过
 
 ## 当前已知剩余事项
 
 - JavaDoc 和注释规范已补到新增模块、核心控制器和安全链路，但还没有做到全仓 100% 覆盖
-- README 与接口清单已同步到当前主要模块，后续新增接口仍需持续维护
-- 如果需要严格按规划文档补齐所有测试用例、接口说明页和全仓注释覆盖，还需要继续做专项收尾
+- 后续如果继续新增接口或页面，需要同步维护 `API_LIST.md`、论文和演示稿

@@ -94,6 +94,7 @@
             <el-button v-if="row.status !== 2" text native-type="button" @click.stop="openAuditDialog(row, 2)">冻结</el-button>
             <el-button v-if="row.status === 2" text type="primary" native-type="button" @click.stop="openAuditDialog(row, 1)">恢复</el-button>
             <el-button text native-type="button" @click.stop="openAuditDialog(row)">备注审核</el-button>
+            <el-button v-if="row.status === 2" text type="danger" native-type="button" @click.stop="handleDeleteTenant(row)">删除</el-button>
           </template>
         </el-table-column>
       </el-table>
@@ -201,9 +202,9 @@
 
 <script setup lang="ts">
 import { computed, onMounted, ref } from "vue";
-import { ElMessage } from "element-plus";
+import { ElMessage, ElMessageBox } from "element-plus";
 import type { FormInstance, FormRules } from "element-plus";
-import { auditTenant, createTenant, fetchPackageDefinitions, fetchSubscriptions, fetchTenants } from "../api/cloudpos";
+import { auditTenant, createTenant, deleteTenant, fetchPackageDefinitions, fetchSubscriptions, fetchTenants } from "../api/cloudpos";
 import { normalizePhoneInput, phoneRules } from "../utils/validators";
 
 interface TenantItem {
@@ -447,6 +448,29 @@ async function submitAudit() {
   }
 }
 
+async function handleDeleteTenant(item: TenantItem) {
+  const confirmed = await ElMessageBox.confirm(
+    `确认彻底删除租户“${item.tenantName}”吗？该操作会清空该租户的账号、商品、会员、订单、营销和交班数据，且无法恢复。`,
+    "删除租户",
+    {
+      type: "warning",
+      confirmButtonText: "确认删除",
+      cancelButtonText: "取消"
+    }
+  ).then(() => true).catch(() => false);
+  if (!confirmed) {
+    return;
+  }
+
+  try {
+    await deleteTenant(item.id);
+    ElMessage.success("冻结租户已删除。");
+    await loadData();
+  } catch (error) {
+    ElMessage.error(error instanceof Error && error.message ? error.message : "租户删除失败，请检查权限和后端状态。");
+  }
+}
+
 function tenantStatusText(status: number) {
   if (status === 1) {
     return "正常";
@@ -605,6 +629,10 @@ function formatDateToInput(date: Date) {
   grid-template-columns: 1.2fr 160px auto;
   gap: 12px;
   align-items: center;
+}
+
+:deep(.el-table .cell .el-button + .el-button) {
+  margin-left: 8px;
 }
 
 .form-grid {

@@ -27,6 +27,21 @@ public class ProductImportTemplateRow {
     @ExcelProperty("库存")
     private Integer stock;
 
+    @ExcelProperty("规格编码")
+    private String skuCode;
+
+    @ExcelProperty("规格名称")
+    private String skuName;
+
+    @ExcelProperty("规格售价")
+    private BigDecimal skuPrice;
+
+    @ExcelProperty("规格库存")
+    private Integer skuStock;
+
+    @ExcelProperty("规格状态")
+    private Integer skuStatus;
+
     @ExcelProperty("图片地址")
     private String imageUrl;
 

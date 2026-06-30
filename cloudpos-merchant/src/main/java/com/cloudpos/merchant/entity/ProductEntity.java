@@ -1,8 +1,10 @@
 package com.cloudpos.merchant.entity;
 
 import com.baomidou.mybatisplus.annotation.TableName;
+import com.baomidou.mybatisplus.annotation.TableField;
 import com.cloudpos.framework.entity.TenantScopedEntity;
 import java.math.BigDecimal;
+import java.util.List;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 
@@ -19,4 +21,7 @@ public class ProductEntity extends TenantScopedEntity {
     private Integer stock;
     private String imageUrl;
     private Integer status;
+
+    @TableField(exist = false)
+    private List<ProductSkuEntity> skus;
 }

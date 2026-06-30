@@ -100,7 +100,7 @@ public class ProductController {
         PackageFeatureCodes.POS_CHECKOUT
     })
     public Result<ProductEntity> detail(@PathVariable Long id) {
-        return Result.success(productService.getById(id));
+        return Result.success(productService.detail(id));
     }
 
     /**
@@ -147,6 +147,26 @@ public class ProductController {
                 .price(new BigDecimal("19.90"))
                 .costPrice(new BigDecimal("8.50"))
                 .stock(100)
+                .skuCode("690100000099-S")
+                .skuName("小杯")
+                .skuPrice(new BigDecimal("19.90"))
+                .skuStock(60)
+                .skuStatus(1)
+                .imageUrl("https://example.com/product.png")
+                .status(1)
+                .build(),
+                ProductImportTemplateRow.builder()
+                .categoryId(1L)
+                .productName("示例商品")
+                .barcode("690100000099")
+                .price(new BigDecimal("19.90"))
+                .costPrice(new BigDecimal("8.50"))
+                .stock(100)
+                .skuCode("690100000099-L")
+                .skuName("大杯")
+                .skuPrice(new BigDecimal("24.90"))
+                .skuStock(40)
+                .skuStatus(1)
                 .imageUrl("https://example.com/product.png")
                 .status(1)
                 .build()));

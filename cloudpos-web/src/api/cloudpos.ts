@@ -72,6 +72,15 @@ export async function fetchProducts(params?: { keyword?: string; status?: number
   return response.data.data;
 }
 
+export interface ProductSkuPayload {
+  id?: number;
+  skuCode: string;
+  skuName: string;
+  price: number;
+  stock: number;
+  status: number;
+}
+
 export async function createProduct(payload: {
   categoryId: number;
   productName: string;
@@ -81,6 +90,7 @@ export async function createProduct(payload: {
   stock: number;
   imageUrl?: string;
   status: number;
+  skus?: ProductSkuPayload[];
 }) {
   const response = await merchantRequest.post("/api/product", payload);
   return response.data.data;
@@ -95,6 +105,7 @@ export async function updateProduct(id: number, payload: {
   stock: number;
   imageUrl?: string;
   status: number;
+  skus?: ProductSkuPayload[];
 }) {
   const response = await merchantRequest.put(`/api/product/${id}`, payload);
   return response.data.data;
@@ -105,7 +116,31 @@ export async function deleteProduct(id: number) {
   return response.data.data;
 }
 
-export async function fetchOrders(params?: { orderNo?: string; status?: number }) {
+export async function downloadProductImportTemplate() {
+  const response = await merchantRequest.get("/api/product/import-template", { responseType: "blob" });
+  downloadBlob(response.data, "cloudpos-product-import-template.xlsx");
+}
+
+export async function importProducts(file: File) {
+  const formData = new FormData();
+  formData.append("file", file);
+  const response = await merchantRequest.post("/api/product/import", formData, {
+    headers: { "Content-Type": "multipart/form-data" }
+  });
+  return response.data.data;
+}
+
+export interface OrderQueryParams {
+  orderNo?: string;
+  status?: number;
+  payType?: number;
+  startDate?: string;
+  endDate?: string;
+  memberKeyword?: string;
+  cashierKeyword?: string;
+}
+
+export async function fetchOrders(params?: OrderQueryParams) {
   const response = await merchantRequest.get("/api/order/list", { params });
   return response.data.data;
 }
@@ -118,6 +153,14 @@ export async function fetchOrderDetail(id: number) {
 export async function refundOrder(id: number, payload: { refundAmount: number; reason: string }) {
   const response = await merchantRequest.post(`/api/order/${id}/refund`, payload);
   return response.data.data;
+}
+
+export async function exportOrders(params?: OrderQueryParams) {
+  const response = await merchantRequest.get("/api/order/export", {
+    params,
+    responseType: "blob"
+  });
+  downloadBlob(response.data, "cloudpos-orders.xlsx");
 }
 
 export async function fetchCouponTemplates(params?: { status?: number }) {
@@ -261,7 +304,7 @@ export async function createOrder(payload: {
   couponId?: number | null;
   payType: number;
   discountAmount?: number;
-  items: Array<{ productId: number; quantity: number }>;
+  items: Array<{ productId: number; skuId?: number; quantity: number }>;
 }) {
   const response = await merchantRequest.post("/api/order", payload);
   return response.data.data;
@@ -272,7 +315,7 @@ export async function previewOrder(payload: {
   couponId?: number | null;
   payType: number;
   discountAmount?: number;
-  items: Array<{ productId: number; quantity: number }>;
+  items: Array<{ productId: number; skuId?: number; quantity: number }>;
 }) {
   const response = await merchantRequest.post("/api/order/preview", payload);
   return response.data.data;
@@ -370,8 +413,43 @@ export async function auditTenant(id: number, payload: { status: number; auditRe
   return response.data.data;
 }
 
+export async function deleteTenant(id: number) {
+  const response = await platformRequest.delete(`/api/platform/tenant/${id}`);
+  return response.data.data;
+}
+
 export async function fetchSubscriptions() {
   const response = await platformRequest.get("/api/platform/subscription/list");
+  return response.data.data;
+}
+
+export async function createSubscription(payload: {
+  tenantId: number;
+  packageDefinitionId?: number | null;
+  packageName?: string;
+  packageCode?: string;
+  subscriptionPrice?: number;
+  featureCodes?: string;
+  featureSummary?: string;
+  status: number;
+  expireTime: string;
+}) {
+  const response = await platformRequest.post("/api/platform/subscription", payload);
+  return response.data.data;
+}
+
+export async function updateSubscription(id: number, payload: {
+  tenantId: number;
+  packageDefinitionId?: number | null;
+  packageName?: string;
+  packageCode?: string;
+  subscriptionPrice?: number;
+  featureCodes?: string;
+  featureSummary?: string;
+  status: number;
+  expireTime: string;
+}) {
+  const response = await platformRequest.put(`/api/platform/subscription/${id}`, payload);
   return response.data.data;
 }
 
@@ -436,4 +514,13 @@ export async function updateSystemConfig(id: number, payload: {
 }) {
   const response = await platformRequest.put(`/api/platform/config/${id}`, payload);
   return response.data.data;
+}
+
+function downloadBlob(data: Blob, filename: string) {
+  const url = URL.createObjectURL(data);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = filename;
+  anchor.click();
+  URL.revokeObjectURL(url);
 }

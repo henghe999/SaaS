@@ -15,10 +15,12 @@ import io.swagger.annotations.Api;
 import io.swagger.annotations.ApiOperation;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.time.LocalDate;
 import java.util.List;
 import javax.validation.Valid;
 import javax.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -99,8 +101,13 @@ public class OrderController {
     @PreAuthorize("hasAuthority('order:view')")
     @RequirePackageFeature(allOf = PackageFeatureCodes.ORDER_MANAGEMENT)
     public Result<List<OrderEntity>> list(@RequestParam(required = false) String orderNo,
-                                          @RequestParam(required = false) Integer status) {
-        return Result.success(orderService.list(orderNo, status));
+                                          @RequestParam(required = false) Integer status,
+                                          @RequestParam(required = false) Integer payType,
+                                          @RequestParam(required = false) @DateTimeFormat(pattern = "yyyy-MM-dd") LocalDate startDate,
+                                          @RequestParam(required = false) @DateTimeFormat(pattern = "yyyy-MM-dd") LocalDate endDate,
+                                          @RequestParam(required = false) String memberKeyword,
+                                          @RequestParam(required = false) String cashierKeyword) {
+        return Result.success(orderService.list(orderNo, status, payType, startDate, endDate, memberKeyword, cashierKeyword));
     }
 
     /**
@@ -117,8 +124,13 @@ public class OrderController {
     @RequirePackageFeature(allOf = PackageFeatureCodes.ORDER_MANAGEMENT)
     public void export(@RequestParam(required = false) String orderNo,
                        @RequestParam(required = false) Integer status,
+                       @RequestParam(required = false) Integer payType,
+                       @RequestParam(required = false) @DateTimeFormat(pattern = "yyyy-MM-dd") LocalDate startDate,
+                       @RequestParam(required = false) @DateTimeFormat(pattern = "yyyy-MM-dd") LocalDate endDate,
+                       @RequestParam(required = false) String memberKeyword,
+                       @RequestParam(required = false) String cashierKeyword,
                        HttpServletResponse response) throws Exception {
-        List<OrderExportRow> rows = orderService.export(orderNo, status);
+        List<OrderExportRow> rows = orderService.export(orderNo, status, payType, startDate, endDate, memberKeyword, cashierKeyword);
         response.setContentType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
         response.setCharacterEncoding("utf-8");
         String fileName = URLEncoder.encode("cloudpos-orders", StandardCharsets.UTF_8).replaceAll("\\+", "%20");

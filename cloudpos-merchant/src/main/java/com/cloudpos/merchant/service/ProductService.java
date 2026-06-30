@@ -16,6 +16,8 @@ public interface ProductService extends IService<ProductEntity> {
 
     void delete(Long id);
 
+    ProductEntity detail(Long id);
+
     List<ProductEntity> list(String keyword, Integer status);
 
     ProductImportResult importProducts(InputStream inputStream);

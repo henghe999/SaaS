@@ -9,9 +9,12 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.cloudpos.common.exception.BusinessException;
+import com.cloudpos.framework.context.TenantContextHolder;
 import com.cloudpos.framework.security.LoginUser;
+import com.cloudpos.framework.mapper.UserMapper;
 import com.cloudpos.merchant.dto.OrderCreateItemRequest;
 import com.cloudpos.merchant.dto.OrderCreateRequest;
+import com.cloudpos.merchant.dto.OrderRefundRequest;
 import com.cloudpos.merchant.entity.CouponEntity;
 import com.cloudpos.merchant.entity.CouponTemplateEntity;
 import com.cloudpos.merchant.entity.MemberEntity;
@@ -21,9 +24,12 @@ import com.cloudpos.merchant.entity.OrderEntity;
 import com.cloudpos.merchant.entity.OrderItemEntity;
 import com.cloudpos.merchant.entity.PaymentEntity;
 import com.cloudpos.merchant.entity.ProductEntity;
+import com.cloudpos.merchant.entity.ProductSkuEntity;
 import com.cloudpos.merchant.entity.PromotionEntity;
+import com.cloudpos.merchant.entity.RefundEntity;
 import com.cloudpos.merchant.mapper.CouponMapper;
 import com.cloudpos.merchant.mapper.CouponTemplateMapper;
+import com.cloudpos.merchant.mapper.DailyReportMapper;
 import com.cloudpos.merchant.mapper.MemberLevelMapper;
 import com.cloudpos.merchant.mapper.MemberMapper;
 import com.cloudpos.merchant.mapper.MemberPointsLogMapper;
@@ -31,11 +37,13 @@ import com.cloudpos.merchant.mapper.OrderItemMapper;
 import com.cloudpos.merchant.mapper.OrderMapper;
 import com.cloudpos.merchant.mapper.PaymentMapper;
 import com.cloudpos.merchant.mapper.ProductMapper;
+import com.cloudpos.merchant.mapper.ProductSkuMapper;
 import com.cloudpos.merchant.mapper.PromotionMapper;
 import com.cloudpos.merchant.mapper.RefundMapper;
 import com.cloudpos.merchant.vo.OrderDetailResponse;
 import com.cloudpos.merchant.vo.OrderPreviewResponse;
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 import org.junit.jupiter.api.AfterEach;
@@ -75,6 +83,12 @@ class OrderServiceImplTest {
     private MemberPointsLogMapper memberPointsLogMapper;
     @Mock
     private OrderMapper orderMapper;
+    @Mock
+    private UserMapper userMapper;
+    @Mock
+    private ProductSkuMapper productSkuMapper;
+    @Mock
+    private DailyReportMapper dailyReportMapper;
 
     @InjectMocks
     private OrderServiceImpl orderService;
@@ -96,11 +110,13 @@ class OrderServiceImplTest {
         SecurityContext context = SecurityContextHolder.createEmptyContext();
         context.setAuthentication(new UsernamePasswordAuthenticationToken(loginUser, null, loginUser.getAuthorities()));
         SecurityContextHolder.setContext(context);
+        TenantContextHolder.setTenantId(1L);
     }
 
     @AfterEach
     void tearDown() {
         SecurityContextHolder.clearContext();
+        TenantContextHolder.clear();
     }
 
     @Test
@@ -156,7 +172,8 @@ class OrderServiceImplTest {
         template.setExpireTime(LocalDateTime.now().plusDays(30));
 
         when(productMapper.selectBatchIds(List.of(11L))).thenReturn(List.of(product));
-        when(productMapper.deductStock(11L, 1)).thenReturn(1);
+        when(productSkuMapper.selectOne(any())).thenReturn(defaultSku(product));
+        when(productSkuMapper.deductStock(1101L, 1)).thenReturn(1);
         when(memberMapper.selectById(1L)).thenReturn(member);
         when(memberLevelMapper.selectById(3L)).thenReturn(level);
         when(promotionMapper.selectList(any())).thenReturn(List.of(promotion));
@@ -208,6 +225,7 @@ class OrderServiceImplTest {
         member.setStatus(1);
 
         when(productMapper.selectBatchIds(List.of(11L))).thenReturn(List.of(product));
+        when(productSkuMapper.selectOne(any())).thenReturn(defaultSku(product));
         when(memberMapper.selectById(1L)).thenReturn(member);
         when(promotionMapper.selectList(any())).thenReturn(List.of());
 
@@ -271,6 +289,7 @@ class OrderServiceImplTest {
         template.setExpireTime(LocalDateTime.now().plusDays(30));
 
         when(productMapper.selectBatchIds(List.of(11L))).thenReturn(List.of(product));
+        when(productSkuMapper.selectOne(any())).thenReturn(defaultSku(product));
         when(memberMapper.selectById(1L)).thenReturn(member);
         when(memberLevelMapper.selectById(3L)).thenReturn(level);
         when(promotionMapper.selectList(any())).thenReturn(List.of(promotion));
@@ -321,6 +340,7 @@ class OrderServiceImplTest {
         promotion.setEndTime(LocalDateTime.now().plusDays(1));
 
         when(productMapper.selectBatchIds(List.of(11L))).thenReturn(List.of(product));
+        when(productSkuMapper.selectOne(any())).thenReturn(defaultSku(product));
         when(promotionMapper.selectList(any())).thenReturn(List.of(promotion));
 
         OrderPreviewResponse response = orderService.preview(request);
@@ -365,6 +385,7 @@ class OrderServiceImplTest {
         promotion.setEndTime(LocalDateTime.now().plusDays(1));
 
         when(productMapper.selectBatchIds(List.of(11L))).thenReturn(List.of(product));
+        when(productSkuMapper.selectOne(any())).thenReturn(defaultSku(product));
         when(memberMapper.selectById(1L)).thenReturn(member);
         when(promotionMapper.selectList(any())).thenReturn(List.of(promotion));
 
@@ -375,5 +396,90 @@ class OrderServiceImplTest {
         assertEquals("PROMOTION", response.getBestAutoDiscountSource());
         assertEquals("会员专享半价", response.getBestAutoDiscountLabel());
         assertEquals(new BigDecimal("50.00"), response.getPayableAmount());
+    }
+
+    @Test
+    void shouldLoadOrderDetailWithSkuItemsAndCashierAccount() {
+        OrderEntity order = new OrderEntity();
+        order.setId(99L);
+        order.setOrderNo("202606220001");
+        order.setCashierId(5L);
+        order.setCashierAccount("cashier_01");
+        order.setPayType(2);
+        order.setStatus(1);
+        order.setTotalAmount(new BigDecimal("30.00"));
+        order.setDiscountAmount(new BigDecimal("3.00"));
+        order.setPayAmount(new BigDecimal("27.00"));
+
+        OrderItemEntity item = new OrderItemEntity();
+        item.setId(100L);
+        item.setOrderId(99L);
+        item.setProductId(11L);
+        item.setSkuId(1101L);
+        item.setSkuCode("690100000001");
+        item.setSkuName("默认规格");
+        item.setProductName("招牌果茶");
+        item.setPrice(new BigDecimal("30.00"));
+        item.setQuantity(1);
+        item.setSubtotalAmount(new BigDecimal("30.00"));
+
+        when(orderMapper.selectDetailById(99L)).thenReturn(order);
+        when(orderItemMapper.selectList(any())).thenReturn(List.of(item));
+
+        OrderDetailResponse response = orderService.detail(99L);
+
+        assertEquals("cashier_01", response.getCashierAccount());
+        assertEquals(1, response.getItems().size());
+        assertEquals(1101L, response.getItems().get(0).getSkuId());
+        assertEquals("默认规格", response.getItems().get(0).getSkuName());
+    }
+
+    @Test
+    void shouldRefundSkuOrderAndRefreshStockAndDailyReport() {
+        OrderEntity order = new OrderEntity();
+        order.setId(99L);
+        order.setPayAmount(new BigDecimal("18.00"));
+        order.setStatus(1);
+        order.setCreateTime(LocalDateTime.of(2026, 6, 22, 10, 30));
+
+        OrderItemEntity item = new OrderItemEntity();
+        item.setOrderId(99L);
+        item.setProductId(11L);
+        item.setSkuId(1101L);
+        item.setProductName("招牌果茶");
+        item.setSkuName("默认规格");
+        item.setQuantity(2);
+
+        OrderRefundRequest request = new OrderRefundRequest();
+        request.setRefundAmount(new BigDecimal("18.00"));
+        request.setReason("客户退款");
+
+        when(orderMapper.selectById(99L)).thenReturn(order);
+        when(orderItemMapper.selectList(any())).thenReturn(List.of(item));
+        when(productSkuMapper.increaseStock(1101L, 2)).thenReturn(1);
+        when(productMapper.refreshSkuStock(11L)).thenReturn(1);
+        when(refundMapper.insert(any(RefundEntity.class))).thenReturn(1);
+        when(orderMapper.updateById(any(OrderEntity.class))).thenReturn(1);
+        when(dailyReportMapper.refreshForDate(1L, LocalDate.of(2026, 6, 22))).thenReturn(1);
+
+        orderService.refund(99L, request);
+
+        assertEquals(2, order.getStatus());
+        verify(productSkuMapper).increaseStock(1101L, 2);
+        verify(productMapper).refreshSkuStock(11L);
+        verify(refundMapper).insert(any(RefundEntity.class));
+        verify(dailyReportMapper).refreshForDate(1L, LocalDate.of(2026, 6, 22));
+    }
+
+    private ProductSkuEntity defaultSku(ProductEntity product) {
+        ProductSkuEntity sku = new ProductSkuEntity();
+        sku.setId(product.getId() * 100 + 1);
+        sku.setProductId(product.getId());
+        sku.setSkuCode(product.getBarcode() == null ? "SKU-" + product.getId() : product.getBarcode());
+        sku.setSkuName("默认规格");
+        sku.setPrice(product.getPrice());
+        sku.setStock(product.getStock());
+        sku.setStatus(product.getStatus() == null ? 1 : product.getStatus());
+        return sku;
     }
 }
