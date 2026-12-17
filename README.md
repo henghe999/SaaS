@@ -320,4 +320,3 @@ Get-NetTCPConnection -LocalPort 5173,8080,8081 -State Listen
 ## 当前已知剩余事项
 
 - JavaDoc 和注释规范已补到新增模块、核心控制器和安全链路，但还没有做到全仓 100% 覆盖
-- 后续如果继续新增接口或页面，需要同步维护 `API_LIST.md`、论文和演示稿
